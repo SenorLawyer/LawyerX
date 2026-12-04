@@ -3443,7 +3443,9 @@ mod tests {
         rig.editor.zoom = 32.0;
         let t = std::time::Instant::now();
         rig.frame(vec![]);
-        assert!(t.elapsed().as_millis() < 500, "one frame at 3200% took {:?}", t.elapsed());
+        // Drawing the whole 12800 x 9600 view takes many seconds; drawing only the visible part
+        // takes well under one, even on a shared CI runner with the software (WARP) device.
+        assert!(t.elapsed().as_millis() < 2000, "one frame at 3200% took {:?}", t.elapsed());
     }
 
     #[test]
