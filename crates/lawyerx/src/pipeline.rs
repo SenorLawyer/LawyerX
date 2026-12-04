@@ -19,7 +19,7 @@ pub struct Capture {
 }
 
 /// `LawyerX 2026-12-03 14.22.05.png`, sorted naturally by time in any file manager.
-pub fn file_name(now: chrono::DateTime<chrono::Local>) -> String {
+pub fn file_name(now: crate::clock::Local) -> String {
     format!("LawyerX {}.png", now.format("%Y-%m-%d %H.%M.%S"))
 }
 
@@ -28,7 +28,7 @@ pub const DEFAULT_PATTERN: &str = "LawyerX %y-%mo-%d %h.%mi.%s";
 
 /// A sub folder from ShareX's sub folder pattern ("%y-%mo", "%y\%mo"): each part expanded as
 /// a name is. `None` for an empty pattern (no sub folder).
-pub fn folder_from_pattern(pattern: &str, now: chrono::DateTime<chrono::Local>, app: &str, title: &str) -> Option<std::path::PathBuf> {
+pub fn folder_from_pattern(pattern: &str, now: crate::clock::Local, app: &str, title: &str) -> Option<std::path::PathBuf> {
     let parts: Vec<String> = pattern
         .split(['\\', '/'])
         .map(str::trim)
@@ -46,7 +46,7 @@ pub fn folder_from_pattern(pattern: &str, now: chrono::DateTime<chrono::Local>, 
 /// characters with an optional count: `%ra{10}` ten letters and digits, `%rx{8}` hex
 /// digits, `%rn{6}` digits (`%rn` alone gives four). Characters Windows does not allow in
 /// names are replaced, and the name is kept to 120 characters.
-pub fn name_from_pattern(pattern: &str, now: chrono::DateTime<chrono::Local>, app: &str, title: &str, ext: &str) -> String {
+pub fn name_from_pattern(pattern: &str, now: crate::clock::Local, app: &str, title: &str, ext: &str) -> String {
     name_with(pattern, now, app, title, ext, &NameOpts::default())
 }
 
@@ -65,14 +65,13 @@ fn truncate_chars(s: &str, n: usize) -> String {
 }
 
 /// `name_from_pattern` with a task's NameParser settings.
-pub fn name_with(pattern: &str, now: chrono::DateTime<chrono::Local>, app: &str, title: &str, ext: &str, o: &NameOpts) -> String {
-    use chrono::TimeZone;
+pub fn name_with(pattern: &str, now: crate::clock::Local, app: &str, title: &str, ext: &str, o: &NameOpts) -> String {
     let pattern = if pattern.trim().is_empty() { DEFAULT_PATTERN } else { pattern };
     // The time as it is in that zone, read as if it were local time.
     let now = o
         .utc_offset
-        .and_then(|m| chrono::FixedOffset::east_opt(m * 60))
-        .and_then(|z| chrono::Local.from_local_datetime(&now.with_timezone(&z).naive_local()).earliest())
+        .filter(|m| m.abs() < 24 * 60)
+        .map(|m| now.with_offset(m * 60))
         .unwrap_or(now);
     let title = truncate_chars(title, o.max_title);
     let mut name = truncate_chars(&expand_pattern(pattern, now, app, &title), o.max_name);
@@ -92,7 +91,7 @@ thread_local! {
 }
 
 /// `name_from_pattern` for showing what a pattern makes, without counting `%i` up.
-pub fn name_preview(pattern: &str, now: chrono::DateTime<chrono::Local>, app: &str, title: &str, ext: &str) -> String {
+pub fn name_preview(pattern: &str, now: crate::clock::Local, app: &str, title: &str, ext: &str) -> String {
     PREVIEW.with(|p| p.set(true));
     let name = name_from_pattern(pattern, now, app, title, ext);
     PREVIEW.with(|p| p.set(false));
@@ -166,7 +165,7 @@ pub fn auto_increment(pattern: &str, n: i32) -> String {
 
 /// A pattern's tokens filled in and the characters Windows does not allow in names replaced;
 /// empty when it expands to nothing.
-pub(crate) fn expand_pattern(pattern: &str, now: chrono::DateTime<chrono::Local>, app: &str, title: &str) -> String {
+pub(crate) fn expand_pattern(pattern: &str, now: crate::clock::Local, app: &str, title: &str) -> String {
     let counted;
     let pattern = if pattern.contains("%i") {
         let n = if PREVIEW.with(|p| p.get()) {
@@ -321,7 +320,7 @@ mod tests {
 
     #[test]
     fn sub_folders_follow_sharex_patterns() {
-        let t = chrono::Local.with_ymd_and_hms(2026, 12, 3, 14, 2, 11).unwrap();
+        let t = crate::clock::Local::from_ymd_hms(2026, 12, 3, 14, 2, 11).unwrap();
         assert_eq!(folder_from_pattern("%y-%mo", t, "", ""), Some(std::path::PathBuf::from("2026-12")));
         assert_eq!(folder_from_pattern("%y\\%mo", t, "", ""), Some(std::path::PathBuf::from("2026").join("12")));
         assert_eq!(folder_from_pattern("  ", t, "", ""), None);
@@ -329,20 +328,18 @@ mod tests {
         assert_eq!(folder_from_pattern("%pn", t, "", ""), None);
         assert_eq!(folder_from_pattern("%pn\\%y", t, "", ""), Some(std::path::PathBuf::from("2026")));
     }
-    use chrono::TimeZone;
 
     #[test]
     fn file_names_sort_by_time() {
-        let a = file_name(chrono::Local.with_ymd_and_hms(2026, 12, 3, 9, 5, 7).unwrap());
-        let b = file_name(chrono::Local.with_ymd_and_hms(2026, 12, 3, 14, 22, 5).unwrap());
+        let a = file_name(crate::clock::Local::from_ymd_hms(2026, 12, 3, 9, 5, 7).unwrap());
+        let b = file_name(crate::clock::Local::from_ymd_hms(2026, 12, 3, 14, 22, 5).unwrap());
         assert_eq!(a, "LawyerX 2026-12-03 09.05.07.png");
         assert!(a < b);
     }
 
     #[test]
     fn patterns_expand_like_sharex() {
-        use chrono::TimeZone;
-        let t = chrono::Local.with_ymd_and_hms(2026, 12, 3, 9, 5, 7).unwrap();
+        let t = crate::clock::Local::from_ymd_hms(2026, 12, 3, 9, 5, 7).unwrap();
         assert_eq!(name_from_pattern(DEFAULT_PATTERN, t, "", "", "png"), file_name(t), "the default keeps the old names");
         assert_eq!(name_from_pattern("%y-%mo-%d_%h-%mi-%s", t, "", "", "jpg"), "2026-12-03_09-05-07.jpg");
         assert_eq!(name_from_pattern("%yy%mo%d %pn", t, r"C:\Apps\Code.exe", "", "png"), "261203 Code.png");

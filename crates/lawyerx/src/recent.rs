@@ -83,7 +83,7 @@ pub fn add(app: &mut AppDoc, file_path: Option<&str>, url: Option<&str>) -> bool
     if let Some(last) = items.last_mut().filter(|l| !file.is_empty() && s(l, "FilePath") == file && s(l, "URL").is_empty()) {
         last["URL"] = Value::from(url);
     } else {
-        let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false);
+        let now = crate::clock::Local::now().rfc3339_millis();
         items.push(json!({ "FilePath": file, "URL": url, "ThumbnailURL": null, "DeletionURL": null, "ShortenedURL": null, "Time": now }));
     }
     let max = app.num("RecentTasksMaxCount").max(1.0) as usize;

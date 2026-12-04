@@ -2,7 +2,7 @@
 //! their text (StatsFormat in Views/StatsCharts.cs). Pure: dates come in, numbers come out.
 //! Spec: docs/port/common-dialogs-spec.md section 8.
 
-use chrono::{Datelike, Duration, Months, NaiveDate, NaiveDateTime, Timelike};
+use crate::clock::{Duration, Months, NaiveDate, NaiveDateTime};
 use lx_core::history::{Entry, MediaKind};
 use std::collections::{BTreeMap, HashMap};
 
@@ -135,7 +135,7 @@ fn top(counts: HashMap<String, (String, i64)>) -> Vec<(String, i64)> {
 }
 
 fn dow(d: NaiveDate) -> u32 {
-    d.weekday().num_days_from_sunday()
+    d.days_from_sunday()
 }
 
 impl Stats {

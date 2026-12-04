@@ -346,7 +346,7 @@ impl Services {
                             let screenshots = save_dir.clone().or_else(|| save_as.as_ref().map(|(_, d)| d.clone()));
                             let save_as = save_as.map(|(owner, _)| owner);
                             let encoded = if save_dir.is_some() || upload.is_some() || save_as.is_some() { format.encode(&capture.bitmap).map(|(v, ext, mime)| (Arc::new(v), ext, mime)) } else { None };
-                            let now = chrono::Local::now();
+                            let now = crate::clock::Local::now();
                             let name = encoded.as_ref().map(|(_, ext, _)| pipeline::name_with(&format.pattern, now, &capture.app, &capture.title, ext, &format.name));
                             if let (Some(dir), Some((data, ext, _)), Some(name)) = (save_dir, encoded.as_ref(), name.as_ref()) {
                                 // The clipboard's "PNG" format can take the bytes only if they are PNG.

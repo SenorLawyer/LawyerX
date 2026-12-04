@@ -31,12 +31,12 @@ raw-window-handle = "0.6"
 global-hotkey = "0.10"
 tray-icon = { version = "0.27", default-features = false }
 log.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 dirs = "6"
 memmap2 = "0.9"
 resvg = { version = "0.50", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
+jiff = "1.1.0"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.61"

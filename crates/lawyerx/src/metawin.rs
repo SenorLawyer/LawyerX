@@ -88,8 +88,7 @@ pub fn count_text(n: usize) -> String {
 
 /// The file's metadata, its dates in the local time zone (as ShareX shows them).
 pub fn read(path: &Path) -> Result<Vec<MetaValue>, String> {
-    use chrono::TimeZone;
-    lx_core::metadata::read_with_local_offset(path, &|secs| chrono::Local.timestamp_opt(secs, 0).single().map(|d| d.offset().local_minus_utc()).unwrap_or(0))
+    lx_core::metadata::read_with_local_offset(path, &crate::clock::offset_at)
 }
 
 enum Job {

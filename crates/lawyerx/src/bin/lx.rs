@@ -197,7 +197,7 @@ fn main() -> ExitCode {
             let encode_ms = t1.elapsed().as_secs_f64() * 1000.0;
             let path = match out_at.and_then(|i| rest.get(i + 1)) {
                 Some(p) => PathBuf::from(p),
-                None => PathBuf::from(format!("LawyerX {}.png", chrono::Local::now().format("%Y-%m-%d %H.%M.%S"))),
+                None => PathBuf::from(format!("LawyerX {}.png", jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H.%M.%S"))),
             };
             if let Err(e) = std::fs::write(&path, &png) {
                 return fail(format!("{}: {e}", path.display()));

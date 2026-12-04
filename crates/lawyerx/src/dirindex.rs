@@ -69,7 +69,7 @@ fn store(doc: &mut TaskDoc, o: &Opts) {
 
 /// The footer's maker and time (IndexerText/IndexerHtml GetFooter, in UTC).
 pub fn footer() -> indexer::Footer {
-    indexer::Footer { product: "LawyerX".into(), when: chrono::Utc::now().format("%Y-%m-%d at %H:%M:%S UTC").to_string() }
+    indexer::Footer { product: "LawyerX".into(), when: crate::clock::Local::now().utc().format("%Y-%m-%d at %H:%M:%S UTC").to_string() }
 }
 
 /// The index of `folder` (on the calling thread).

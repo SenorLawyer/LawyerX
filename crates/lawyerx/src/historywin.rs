@@ -247,7 +247,7 @@ fn wildcard(pattern: &str, text: &str) -> bool {
 
 /// Short date and time, as .NET's "g".
 fn short_date(ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(ms).map(|t| t.with_timezone(&chrono::Local).format("%d-%m-%Y %H:%M").to_string()).unwrap_or_default()
+    crate::clock::Local::from_millis(ms).map(|t| t.format("%d-%m-%Y %H:%M")).unwrap_or_default()
 }
 
 impl HistoryWin {
@@ -1352,7 +1352,7 @@ fn stats(all: &[Entry]) -> String {
     }
     out.push(String::new());
     out.push("Yearly usages:".into());
-    let mut years = count(all.iter().map(|e| chrono::DateTime::from_timestamp_millis(e.created_ms).map(|t| t.with_timezone(&chrono::Local).format("%Y").to_string()).unwrap_or_default()).collect());
+    let mut years = count(all.iter().map(|e| crate::clock::Local::from_millis(e.created_ms).map(|t| t.format("%Y")).unwrap_or_default()).collect());
     years.sort_by(|a, b| b.0.cmp(&a.0));
     for (k, n) in years {
         out.push(format!("{k}: {} ({:.0}%)", group_thousands(n), n as f64 / total as f64 * 100.0));

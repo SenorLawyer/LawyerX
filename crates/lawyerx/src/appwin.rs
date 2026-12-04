@@ -405,7 +405,7 @@ fn paths_page(p: &mut PageUi, c: &mut Ctx<AppDoc>, screenshots: &std::path::Path
         }
         c.text(p, "Sub folder pattern:", "SaveImageSubFolderPattern");
         c.text(p, "Sub folder pattern for window:", "SaveImageSubFolderPatternWindow");
-        let sub = crate::pipeline::folder_from_pattern(c.doc.str("SaveImageSubFolderPattern"), chrono::Local::now(), "", "");
+        let sub = crate::pipeline::folder_from_pattern(c.doc.str("SaveImageSubFolderPattern"), crate::clock::Local::now(), "", "");
         let preview = sub.map(|s| screenshots.join(s)).unwrap_or_else(|| screenshots.to_path_buf()).display().to_string();
         let mut open = false;
         p.line(|p| {

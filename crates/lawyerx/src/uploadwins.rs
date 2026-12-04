@@ -761,7 +761,7 @@ pub fn upload_options() -> lx_core::upload::UploadOptions {
         Some(Answer::Text(t)) => Some(t),
         _ => None,
     });
-    lx_core::upload::UploadOptions { utc_offset_seconds: chrono::Local::now().offset().local_minus_utc(), select: Some(chooser), ..Default::default() }
+    lx_core::upload::UploadOptions { utc_offset_seconds: crate::clock::Local::now().offset_secs(), select: Some(chooser), ..Default::default() }
 }
 
 /// One upload's whole answer, for the Response and After upload windows (ShareX's

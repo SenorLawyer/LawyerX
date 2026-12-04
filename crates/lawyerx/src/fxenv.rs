@@ -219,7 +219,7 @@ impl Env for HostEnv {
 
     fn expand_text(&self, text: &str, width: u32, height: u32) -> String {
         let t = text.replace("%width", &width.to_string()).replace("%height", &height.to_string());
-        crate::pipeline::expand_pattern(&t, chrono::Local::now(), "", "")
+        crate::pipeline::expand_pattern(&t, crate::clock::Local::now(), "", "")
     }
 }
 

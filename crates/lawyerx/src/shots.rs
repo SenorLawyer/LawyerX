@@ -81,7 +81,7 @@ fn entries() -> Vec<Entry> {
         .enumerate()
         .map(|(i, (t, a))| {
             let id = i as i64 + 1;
-            Entry { id, created_ms: chrono::Local::now().timestamp_millis() - id * 900_000, kind: MediaKind::Image, path: Some(format!("C:\\Users\\me\\Pictures\\LawyerX\\2026-12\\LawyerX_{id:03}.png")), width: 1280 + id as u32 * 20, height: 720, bytes: 100_000, app: (*a).into(), title: (*t).into(), text: String::new(), url: None, tags: vec![], pinned: false }
+            Entry { id, created_ms: crate::clock::Local::now().timestamp_millis() - id * 900_000, kind: MediaKind::Image, path: Some(format!("C:\\Users\\me\\Pictures\\LawyerX\\2026-12\\LawyerX_{id:03}.png")), width: 1280 + id as u32 * 20, height: 720, bytes: 100_000, app: (*a).into(), title: (*t).into(), text: String::new(), url: None, tags: vec![], pinned: false }
         })
         .collect()
 }
@@ -1140,7 +1140,7 @@ fn shots_monitor_test() {
 #[ignore]
 fn shots_network_monitor() {
     use lx_core::netmon::{Event, Sample};
-    let now = chrono::Local::now().timestamp_millis();
+    let now = crate::clock::Local::now().timestamp_millis();
     let samples: Vec<Sample> = (0..150)
         .map(|i| {
             let at = now - (150 - i) * 2000;
@@ -2972,7 +2972,7 @@ fn shots_print_window() {
 #[test]
 #[ignore]
 fn shots_stats_window() {
-    use chrono::{Duration, NaiveDate};
+    use crate::clock::{Duration, NaiveDate};
     use crate::stats::Stats;
     let apps = ["Code", "chrome", "Discord", "explorer", "RobloxStudioBeta", "Figma", "Slack", "notepad", "obs64"];
     let exts = ["png", "png", "png", "jpg", "mp4", "gif", "png", "webp"];

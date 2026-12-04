@@ -9,7 +9,7 @@ use crate::menus::{self, Entry as MenuEntry, Popup};
 use crate::stats::{self, Filter, Kind, Stats, Tally};
 use crate::sx::Sx;
 use crate::theme;
-use chrono::{Datelike, Duration, NaiveDate};
+use crate::clock::{Duration, NaiveDate};
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind};
 
 pub const SIZE: (f32, f32) = (1060.0, 900.0);
@@ -616,7 +616,7 @@ impl StatsWin {
                         last_month_x = x;
                     }
                 }
-                month = month.checked_add_months(chrono::Months::new(1)).unwrap_or(*to + Duration::days(1));
+                month = month.checked_add_months(crate::clock::Months::new(1)).unwrap_or(*to + Duration::days(1));
             }
             let mut day = *from;
             while day <= *to {

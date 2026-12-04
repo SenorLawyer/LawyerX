@@ -25,6 +25,7 @@ mod backup;
 mod recent;
 mod boxes;
 mod clipedit;
+mod clock;
 mod codemenu;
 mod colorpicker;
 mod colors;

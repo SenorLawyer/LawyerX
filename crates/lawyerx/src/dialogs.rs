@@ -299,10 +299,9 @@ impl Dialogs {
     pub fn set_results(&mut self, serial: u64, entries: Vec<Entry>, total: u64) -> bool {
         if serial >= STATS_SERIAL {
             // SW.cs:126-160: the whole history, counted in local time.
-            use chrono::TimeZone;
             // HistoryStats.cs:132 skips undated items (an imported "0001-01-01").
-            let items: Vec<_> = entries.iter().filter(|e| e.created_ms > 0).filter_map(|e| chrono::Local.timestamp_millis_opt(e.created_ms).single().map(|t| (t.naive_local(), e, None))).collect();
-            self.statswin.set(crate::stats::Stats::calculate(&items, chrono::Local::now().naive_local(), crate::stats::first_day_of_week()));
+            let items: Vec<_> = entries.iter().filter(|e| e.created_ms > 0).filter_map(|e| crate::clock::Local::from_millis(e.created_ms).map(|t| (t.naive_local(), e, None))).collect();
+            self.statswin.set(crate::stats::Stats::calculate(&items, crate::clock::Local::now().naive_local(), crate::stats::first_day_of_week()));
             return true;
         }
         if (HISTORY_SERIAL..IMAGE_HISTORY_SERIAL).contains(&serial) {

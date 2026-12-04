@@ -156,7 +156,7 @@ impl App {
 
     /// Where the next recording is written (a GIF goes through a temporary MP4).
     fn record_path(&self, gif: bool) -> Option<PathBuf> {
-        let now = chrono::Local::now();
+        let now = crate::clock::Local::now();
         let stem = pipeline::file_name(now).trim_end_matches(".png").to_string();
         if gif {
             // Unique even for two recordings in one second (Restart, or a GIF still converting).
@@ -164,7 +164,7 @@ impl App {
             let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             return Some(std::env::temp_dir().join(format!("{stem} {} {n}.mp4", std::process::id())));
         }
-        let dir = self.settings.video_dir().join(now.format("%Y-%m").to_string());
+        let dir = self.settings.video_dir().join(now.format("%Y-%m"));
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log::error!("could not create {}: {e}", dir.display());
             return None;
@@ -632,7 +632,7 @@ impl App {
         let gif_dir = self.settings.video_dir();
         if let Some(ff) = active.ff.take() {
             let (w, h) = (active.area.w as u32, active.area.h as u32);
-            let dir = if gif { gif_dir.join(chrono::Local::now().format("%Y-%m").to_string()) } else { active.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default() };
+            let dir = if gif { gif_dir.join(crate::clock::Local::now().format("%Y-%m")) } else { active.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default() };
             let stem = active.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             self.finishing.retain(|t| !t.is_finished());
             if let Ok(t) = std::thread::Builder::new().name("lx-record-finish".into()).spawn(move || {
@@ -640,7 +640,7 @@ impl App {
                     .finish(|ext| {
                         let _ = std::fs::create_dir_all(&dir);
                         // A GIF's recording went to the temp folder; the result gets a normal name.
-                        let name = if gif { pipeline::file_name(chrono::Local::now()).replace(".png", &format!(".{ext}")) } else { format!("{stem}.{ext}") };
+                        let name = if gif { pipeline::file_name(crate::clock::Local::now()).replace(".png", &format!(".{ext}")) } else { format!("{stem}.{ext}") };
                         pipeline::unique_path(&dir, &name)
                     })
                     .map(|(path, duration)| {
@@ -750,8 +750,8 @@ fn finish(recorder: os::record::Recorder, mp4: PathBuf, gif: bool, settings: &cr
 fn to_gif(done: &os::record::Finished, settings: &crate::settings::RecordingSettings, gif_fps: u32, dir: &std::path::Path, duration: Duration) -> Result<Recorded, String> {
     use lx_core::gifenc::{GifEncoder, GifOptions};
     let t = Instant::now();
-    let now = chrono::Local::now();
-    let dir = dir.join(now.format("%Y-%m").to_string());
+    let now = crate::clock::Local::now();
+    let dir = dir.join(now.format("%Y-%m"));
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let name = pipeline::file_name(now).replace(".png", ".gif");
     let path = pipeline::unique_path(&dir, &name);

@@ -598,7 +598,7 @@ impl Settings {
             let _ = std::fs::copy(&path, backups.join("settings.json"));
         }
         std::fs::rename(&tmp, &path)?;
-        let weekly = backups.join(weekly_name("settings", "json", chrono::Local::now().date_naive()));
+        let weekly = backups.join(weekly_name("settings", "json", crate::clock::Local::now().date_naive()));
         if !weekly.exists() && std::fs::create_dir_all(&backups).is_ok() {
             let _ = std::fs::copy(&path, weekly);
         }
@@ -872,10 +872,9 @@ mod bench {
 
 /// FileHelpers.BackupFileWeekly's name: `{name}-{yyyy-MM}-W{week:00}.{ext}`, the week counted
 /// from the first day of the year, weeks starting on Monday (CalendarWeekRule.FirstDay).
-pub fn weekly_name(name: &str, ext: &str, d: chrono::NaiveDate) -> String {
-    use chrono::Datelike;
-    let jan1 = chrono::NaiveDate::from_ymd_opt(d.year(), 1, 1).unwrap_or(d);
-    let week = (d.ordinal0() + jan1.weekday().num_days_from_monday()) / 7 + 1;
+pub fn weekly_name(name: &str, ext: &str, d: crate::clock::NaiveDate) -> String {
+    let jan1 = crate::clock::NaiveDate::from_ymd_opt(d.year(), 1, 1).unwrap_or(d);
+    let week = (d.ordinal0() + jan1.days_from_monday()) / 7 + 1;
     format!("{name}-{}-W{week:02}.{ext}", d.format("%Y-%m"))
 }
 
@@ -930,7 +929,7 @@ mod backup_tests {
 
     #[test]
     fn weekly_names_count_weeks_from_the_first_monday_rule() {
-        let d = |y, m, dd| chrono::NaiveDate::from_ymd_opt(y, m, dd).unwrap();
+        let d = |y, m, dd| crate::clock::NaiveDate::from_ymd_opt(y, m, dd).unwrap();
         // 2026-01-01 is a Thursday: Monday 5 January starts week 2.
         assert_eq!(weekly_name("settings", "json", d(2026, 1, 1)), "settings-2026-01-W01.json");
         assert_eq!(weekly_name("settings", "json", d(2026, 1, 4)), "settings-2026-01-W01.json");

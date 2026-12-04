@@ -3256,7 +3256,7 @@ impl App {
         self.clear_clipboard_for_upload();
         self.capture_seq += 1;
         let v = self.capture_view();
-        let name = crate::pipeline::name_with(&v.name_pattern, chrono::Local::now(), "", "", ext, &crate::settings::name_opts(&v));
+        let name = crate::pipeline::name_with(&v.name_pattern, crate::clock::Local::now(), "", "", ext, &crate::settings::name_opts(&v));
         // TextTaskSaveAsFile: the text is kept in the screenshots folder too.
         if self.settings.task_doc().bool("AdvancedSettings.TextTaskSaveAsFile") {
             let dir = v.screenshots_folder.clone().unwrap_or_else(|| self.settings.save_dir());
@@ -3983,7 +3983,7 @@ impl App {
                     let c = t.capture.as_ref()?;
                     let dir = std::env::temp_dir().join("LawyerX");
                     let _ = std::fs::create_dir_all(&dir);
-                    let path = dir.join(pipeline::file_name(chrono::Local::now()));
+                    let path = dir.join(pipeline::file_name(crate::clock::Local::now()));
                     let png = lx_core::encode::png_bytes(&c.bitmap, lx_core::encode::PngEffort::Fast).ok()?;
                     std::fs::write(&path, png).ok().map(|_| path)
                 });
@@ -6114,7 +6114,7 @@ Would you like to save the changes before closing the image editor?".into(),
             return None;
         }
         let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
-        let name = crate::pipeline::name_with(&v.name_pattern, chrono::Local::now(), "", "", &ext, &crate::settings::name_opts(&v));
+        let name = crate::pipeline::name_with(&v.name_pattern, crate::clock::Local::now(), "", "", &ext, &crate::settings::name_opts(&v));
         Some(if ext.is_empty() { name.trim_end_matches('.').to_string() } else { name })
     }
 
@@ -6897,7 +6897,7 @@ impl App {
         let destinations: Vec<String> = self.settings.destinations.iter().map(|d| d.name.clone()).collect();
         let view = crate::tasksettings::TaskView::of(&doc);
         let pattern = if window && !view.name_pattern_window.trim().is_empty() { view.name_pattern_window.clone() } else { self.settings.format_of(&view).pattern };
-        let full = pipeline::name_from_pattern(&pattern, chrono::Local::now(), &capture.app, &capture.title, "x");
+        let full = pipeline::name_from_pattern(&pattern, crate::clock::Local::now(), &capture.app, &capture.title, "x");
         let name = full.strip_suffix(".x").unwrap_or(&full).to_string();
         let ui = crate::aftercapture::AfterWin::new(Some(capture.bitmap.clone()), false, flags, upload, destinations, self.settings.upload_to.as_deref(), name);
         self.after_seq += 1;

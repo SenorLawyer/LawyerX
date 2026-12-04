@@ -11,11 +11,6 @@ all-features = false
 version = 2
 yanked = "deny"
 unmaintained = "workspace"
-ignore = [
-    # chrono is unmaintained (no vulnerability). LawyerX uses it for dates in file names and
-    # history; moving to jiff is tracked in docs/roadmap.md.
-    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no known vulnerability; jiff migration planned" },
-]
 
 [licenses]
 version = 2

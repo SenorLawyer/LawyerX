@@ -38,8 +38,8 @@ pub fn log_path() -> std::path::PathBuf {
     crate::settings::home().join("logs").join("NetworkMonitor.log")
 }
 
-fn local(ms: i64) -> chrono::DateTime<chrono::Local> {
-    chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default().with_timezone(&chrono::Local)
+fn local(ms: i64) -> crate::clock::Local {
+    crate::clock::Local::from_millis(ms).or_else(|| crate::clock::Local::from_millis(0)).unwrap_or_else(crate::clock::Local::now)
 }
 
 /// NetworkMonitorEvent.TimestampText: the general date and time ("G", en-US).
@@ -53,7 +53,7 @@ pub fn log_line(e: &Event) -> String {
 }
 
 fn now_ms() -> i64 {
-    chrono::Local::now().timestamp_millis()
+    crate::clock::Local::now().timestamp_millis()
 }
 
 enum Msg {
@@ -512,7 +512,7 @@ mod tests {
 
     #[test]
     fn log_lines_read_like_sharex() {
-        let at = chrono::Local::now().timestamp_millis();
+        let at = crate::clock::Local::now().timestamp_millis();
         let l = log_line(&Event { at_ms: at, connected: false });
         assert!(l.ends_with(" - Disconnected."), "{l}");
         assert_eq!(l.len(), "yyyy-MM-dd HH:mm:ss".len() + " - Disconnected.".len());

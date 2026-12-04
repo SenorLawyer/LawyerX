@@ -135,7 +135,7 @@ impl App {
         let toast = t.str("GeneralSettings.ToastWindowMonitor").to_string();
         let device = t.str("GeneralSettings.ToastWindowMonitorDeviceName").to_string();
         let extra = crate::displaydiag::Extra {
-            generated: chrono::Local::now().format("%Y-%m-%d %H:%M:%S %:z").to_string(),
+            generated: crate::clock::Local::now().format("%Y-%m-%d %H:%M:%S %:z").to_string(),
             monitors: self.gfx.as_ref().map(|g| g.monitors()).unwrap_or_default(),
             capture_bounds: self.gfx.as_ref().map(|g| g.virtual_desktop()).unwrap_or_default(),
             window: window.unwrap_or((None, None, 1.0)),
@@ -160,7 +160,7 @@ impl App {
     fn diagnostics_save(&mut self) {
         let Some(text) = self.dialogs.displaydiag.report.as_ref().map(|r| r.text.clone()) else { return };
         let owner = self.dialog_window(Dialog::DisplayDiagnostics).and_then(|id| self.wins.get(&id)).map(|w| hwnd_of(&w.window).0 as isize).unwrap_or(0);
-        let name = format!("LawyerX-display-diagnostics-{}.txt", chrono::Local::now().format("%Y-%m-%d-%H%M%S"));
+        let name = format!("LawyerX-display-diagnostics-{}.txt", crate::clock::Local::now().format("%Y-%m-%d-%H%M%S"));
         let Some(path) = wins::save_file(owner, "Save display diagnostics", &name, None, &[("Text file", "*.txt")], 0, "txt") else { return };
         match std::fs::write(&path, text) {
             Ok(()) => self.dialogs.displaydiag.status(format!("Saved the report to {}", path.display())),

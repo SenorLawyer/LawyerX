@@ -74,7 +74,7 @@ impl Options {
             // GetScreenshotsFolder: the screenshots folder and its sub folder pattern.
             default_dir: {
                 let dir = s.save_dir();
-                crate::pipeline::folder_from_pattern(&s.app().sub_folder, chrono::Local::now(), "", "").map(|sub| dir.join(sub)).unwrap_or(dir)
+                crate::pipeline::folder_from_pattern(&s.app().sub_folder, crate::clock::Local::now(), "", "").map(|sub| dir.join(sub)).unwrap_or(dir)
             },
         }
     }

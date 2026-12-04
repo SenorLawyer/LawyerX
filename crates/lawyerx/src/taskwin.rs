@@ -716,10 +716,10 @@ fn naming_page(p: &mut PageUi, c: &mut Ctx<TaskDoc>) {
     let live = c.own("UseDefaultUploadSettings");
     p.card_enabled(live, "Name patterns", |p| {
         c.text(p, "Capture or clipboard upload:", "UploadSettings.NameFormatPattern");
-        let preview = crate::pipeline::name_preview(c.doc.str("UploadSettings.NameFormatPattern"), chrono::Local::now(), "", "", "png");
+        let preview = crate::pipeline::name_preview(c.doc.str("UploadSettings.NameFormatPattern"), crate::clock::Local::now(), "", "", "png");
         p.row("Preview:", None, |p| p.label(&preview));
         c.text(p, "Window capture:", "UploadSettings.NameFormatPatternActiveWindow");
-        let preview = crate::pipeline::name_preview(c.doc.str("UploadSettings.NameFormatPatternActiveWindow"), chrono::Local::now(), "LawyerX - Task settings", "LawyerX", "png");
+        let preview = crate::pipeline::name_preview(c.doc.str("UploadSettings.NameFormatPatternActiveWindow"), crate::clock::Local::now(), "LawyerX - Task settings", "LawyerX", "png");
         p.row("Preview:", None, |p| p.label(&preview));
         c.check(p, "Use name pattern for file uploads", "UploadSettings.FileUploadUseNamePattern");
         c.check(p, "Replace URL-problematic characters with underscores", "UploadSettings.FileUploadReplaceProblematicCharacters");

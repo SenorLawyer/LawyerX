@@ -211,11 +211,11 @@ pub struct MainWin {
 
 /// Formats a capture time the way a person would say it.
 pub fn relative_time(created_ms: i64) -> String {
-    let now = chrono::Local::now();
-    let Some(then) = chrono::DateTime::from_timestamp_millis(created_ms).map(|t| t.with_timezone(&chrono::Local)) else {
+    let now = crate::clock::Local::now();
+    let Some(then) = crate::clock::Local::from_millis(created_ms) else {
         return String::new();
     };
-    let secs = (now - then).num_seconds().max(0);
+    let secs = (now.timestamp() - then.timestamp()).max(0);
     match secs {
         0..=59 => "just now".to_string(),
         60..=3599 => format!("{} min ago", secs / 60),

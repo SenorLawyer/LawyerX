@@ -23,7 +23,7 @@ struct Logger {
 
 /// One log line as ShareX writes it (Logger.cs:104-130).
 fn line(level: log::Level, message: &std::fmt::Arguments) -> String {
-    let when = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+    let when = crate::clock::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
     match level {
         log::Level::Error => format!("{when} - Error: {message}\n"),
         log::Level::Warn => format!("{when} - Warning: {message}\n"),
