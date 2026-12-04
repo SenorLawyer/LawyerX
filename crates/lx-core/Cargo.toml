@@ -24,6 +24,6 @@ qrcode = { version = "0.15.0", default-features = false }
 jpeg-encoder = { version = "0.7.1", features = ["simd"] }
 # Image tools: glyph outlines and antialiased drawing for text watermarks and rotation.
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
-skrifa = "0.49"
+skrifa = "0.50"
 libwebp-sys = "0.14.5"
 
