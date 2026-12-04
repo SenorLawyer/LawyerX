@@ -81,6 +81,8 @@ jobs:
       - name: Publish to the dev release
         if: steps.changed.outputs.build == 'true'
         run: |
+          # The backticks are Markdown for the release notes, not a command.
+          # shellcheck disable=SC2016
           notes=$(printf 'Development build from main. Not a release: it can be broken.\n\nCommit: %s\n\nInstall it from Application settings > Install dev build..., or download the zip (check it against SHA256SUMS.txt, or with `gh attestation verify <zip> -R %s`).\n' "$SHA" "$GITHUB_REPOSITORY")
           git tag -f dev "$SHA"
           git push -f origin refs/tags/dev

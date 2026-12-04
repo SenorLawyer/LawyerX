@@ -52,7 +52,7 @@ jobs:
           else
             files=$(git diff --name-only "$BASE" HEAD)
           fi
-          echo "$files" | sed 's/^/  /'
+          while IFS= read -r f; do echo "  $f"; done <<< "$files"
           if echo "$files" | grep -qE '^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.github/|crates/lx-core/)'; then
             pkgs="--workspace"
           elif echo "$files" | grep -q '^crates/lx-platform/'; then
