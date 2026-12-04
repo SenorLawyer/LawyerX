@@ -1264,7 +1264,7 @@ dependencies = [
  "jpeg-encoder",
  "libwebp-sys",
  "log",
- "miniz_oxide 0.8.9",
+ "miniz_oxide 0.9.1",
  "png",
  "qrcode",
  "regex-lite",
