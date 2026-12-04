@@ -57,5 +57,9 @@ Updated 2026-12-03.
 - The toast closes without ShareX's fade (window transparency does not mix with the flip-model
   swap chain).
 - `windows` crate is 0.61; current is 0.101.
+- The region overlay reaches the first monitor in 10 ms but all three in 44 ms (benchmarks.md):
+  why the other two lag by about 30 ms is not yet known. Closing that gap would bring the hotkey
+  p95 under its 50 ms target on three monitors.
+- Idle memory has grown to 68 MB private (target 40 MB).
 - Ellipse and Freehand region shapes (Customize toolbar can show them; they are greyed).
 - No head-to-head benchmark against ShareX has been run yet.

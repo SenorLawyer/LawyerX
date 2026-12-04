@@ -10,14 +10,18 @@
   minutes. Run it only when nothing else is using the computer. It:
 
     1. Builds LawyerX and the timing harness in release mode, if needed.
-    2. Times LawyerX: cold start, idle memory and CPU, command-to-overlay latency,
-       hotkey-to-overlay latency, and selection-to-clipboard latency.
-    3. Times ShareX the same way, triggered the same way (its own command line).
-    4. Writes bench/results/compare-<date>.md and prints it.
+    2. Times each app the same way: cold start to region overlay (the app ended before
+       every run), idle memory and CPU, command to overlay, hotkey to overlay, and
+       selection release to image on the clipboard; then disk size.
+    3. Writes bench/results/compare-<date>.md and prints it.
 
   Both apps are timed by Windows, not by themselves. The harness takes "overlay
-  visible" from the compositor's present timestamp, and "on clipboard" from the
-  clipboard sequence number.
+  visible" from the compositor's present timestamp, counting a frame only when the app
+  under test owns the window shown on that monitor (so other apps redrawing a screen are
+  not mistaken for the overlay), and "on clipboard" from the clipboard sequence number.
+
+  Both run the same after-capture steps, ShareX's defaults: copy to the clipboard, save the
+  file, show the notification (uploads blocked). LawyerX saves into its temporary folder.
 
   Safety:
   - ShareX runs with -sandbox (default settings, nothing saved to its configuration),
@@ -43,8 +47,11 @@
 #>
 param(
     [switch]$Run,
-    [int]$Runs = 15,
-    [string]$ShareX = 'C:\Program Files\ShareX\ShareX.exe'
+    [int]$Runs = 20,
+    [int]$ColdRuns = 5,
+    [string]$ShareX = 'C:\Program Files\ShareX\ShareX.exe',
+    # 'ShareX' runs only ShareX's part (to redo it without timing LawyerX again).
+    [string]$Only = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -98,8 +105,9 @@ if ($problems) { $problems | ForEach-Object { Write-Host "  ! $_" -ForegroundCol
 
 Section 'Plan'
 @"
-  LawyerX  smoke test x2 (aborts before ShareX if the harness sees nothing), cold start x10, idle 10 s, command->overlay x$Runs, hotkey->overlay x$Runs, release->clipboard x$Runs
-  ShareX   cold start->overlay x1, idle 10 s, command->overlay x$Runs, release->clipboard x$Runs
+  LawyerX  smoke test x2 (aborts before ShareX if the harness sees nothing), launch->ready x10, cold start->overlay x$ColdRuns, idle 10 s, command->overlay x$Runs, hotkey->overlay x$Runs, release->clipboard x$Runs
+  ShareX   cold start->overlay x$ColdRuns, idle 10 s, command->overlay x$Runs, hotkey (Ctrl+PrintScreen)->overlay x$Runs, release->clipboard x$Runs
+  Both     after-capture steps: copy, save, notification (ShareX's defaults)
   Uploads blocked via HKCU\SOFTWARE\ShareX\DisableUpload during the run, restored after.
 "@
 if (-not $Run) {
@@ -145,10 +153,13 @@ try {
     New-ItemProperty -Path $regPath -Name DisableUpload -Value 1 -PropertyType DWord -Force | Out-Null
 
     # ------------------------------------------------------------ LawyerX
+    if ($Only -ne 'ShareX') {
     Section 'LawyerX'
+    # ShareX's default after-capture steps (copy, save, notification), saved into the bench folder.
+    $shotsLx = (Join-Path $benchHome 'shots') -replace '\\', '\\'
     @"
 { "hotkeys": { "region": "$hotkey", "fullscreen": "", "window": "", "palette": "", "record": "", "record_gif": "", "last_region": "" },
-  "copy_to_clipboard": true, "save_to_disk": false, "history": false, "show_card": false, "welcomed": true }
+  "save_dir": "$shotsLx", "welcomed": true }
 "@ | Set-Content (Join-Path $benchHome 'settings.json')
     $env:LAWYERX_HOME = $benchHome
     $log = Join-Path $benchHome 'logs\lawyerx.log'
@@ -172,37 +183,52 @@ try {
     $lxIdle
     $lxCmd = & $latency overlay --exe $lawyerx --arg region --dismiss-exe $lawyerx --dismiss-arg cancel --runs $Runs --label 'lawyerx region'
     $lxCmd
-    $lxKey = & $latency overlay $hotkey --dismiss-exe $lawyerx --dismiss-arg cancel --runs $Runs --label "LawyerX hotkey $hotkey"
+    $lxKey = & $latency overlay $hotkey --process lawyerx.exe --dismiss-exe $lawyerx --dismiss-arg cancel --runs $Runs --label "LawyerX hotkey $hotkey"
     $lxKey
-    $lxClip = & $latency clipboard $hotkey --runs $Runs --label 'LawyerX'
+    $lxClip = & $latency clipboard $hotkey --process lawyerx.exe --runs $Runs --label 'LawyerX'
     $lxClip
     $lxAfter = & $latency proc lawyerx --idle 5
+    # Cold: LawyerX ended before each run; `lawyerx region` starts it and asks for the region.
+    $lxCold = & $latency overlay --exe $lawyerx --arg region --cold --runs $ColdRuns --timeout 15000 --dismiss-exe $lawyerx --dismiss-arg cancel --label 'LawyerX cold start + region'
+    $lxCold
     & $lawyerx quit; Start-Sleep -Milliseconds 500
-    Add-Block 'LawyerX' (@($lxStart, $lxIdle) + $lxCmd + $lxKey + $lxClip + @("after the run: $lxAfter"))
+    Add-Block 'LawyerX' (@($lxStart) + $lxCold + @($lxIdle) + $lxCmd + $lxKey + $lxClip + @("after the run: $lxAfter"))
+    }
 
     # ------------------------------------------------------------ ShareX
     Section 'ShareX'
-    # Cold: nothing running, one command that starts ShareX and asks for a region capture.
-    $cold = & $latency overlay --exe $ShareX --arg -sandbox --arg -RectangleRegion --runs 1 --timeout 15000 --label 'ShareX cold start + region'
+    # Cold: ShareX ended before each run; one command starts it and asks for a region capture.
+    $cold = & $latency overlay --exe $ShareX --arg -sandbox --arg -RectangleRegion --cold --runs $ColdRuns --timeout 15000 --label 'ShareX cold start + region'
     $cold
+    # The last cold run leaves ShareX running, warm, for the rest.
     Start-Sleep -Seconds 3
     $sxIdle = & $latency proc sharex --idle 10
     $sxIdle
     if (-not (Get-Process ShareX -ErrorAction SilentlyContinue)) { throw 'the sandboxed ShareX is not running; stopping rather than start ShareX with your own settings' }
     $sxCmd = & $latency overlay --exe $ShareX --arg -sandbox --arg -RectangleRegion --runs $Runs --label 'ShareX -RectangleRegion'
     $sxCmd
+    # ShareX's default region hotkey, Ctrl+PrintScreen (PrintScreen alone is its full-screen capture).
+    $sxKey = & $latency overlay ctrl+PrintScreen --process ShareX.exe --runs $Runs --label 'ShareX hotkey Ctrl+PrintScreen'
+    $sxKey
     if (-not (Get-Process ShareX -ErrorAction SilentlyContinue)) { throw 'the sandboxed ShareX is not running; stopping rather than start ShareX with your own settings' }
-    $sxClip = & $latency clipboard --exe $ShareX --arg -sandbox --arg -RectangleRegion --runs $Runs --label 'ShareX'
+    $sxClip = & $latency clipboard ctrl+PrintScreen --process ShareX.exe --runs $Runs --label 'ShareX'
     $sxClip
     $sxAfter = & $latency proc sharex --idle 5
     Get-Process ShareX -ErrorAction SilentlyContinue | Stop-Process -Force
-    Add-Block 'ShareX' (@($sxIdle) + $cold + $sxCmd + $sxClip + @("after the run: $sxAfter"))
+    Add-Block 'ShareX' ($cold + @($sxIdle) + $sxCmd + $sxKey + $sxClip + @("after the run: $sxAfter"))
+
+    # ------------------------------------------------------------ size on disk
+    $lxSize = ((Get-Item $lawyerx).Length + (Get-Item (Join-Path $root 'target\release\lx.exe')).Length) / 1MB
+    $sxSize = (Get-ChildItem (Split-Path $ShareX) -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
+    Add-Block 'Size on disk' @(("LawyerX: {0:N1} MB (lawyerx.exe and lx.exe, no runtime needed)" -f $lxSize), ("ShareX: {0:N1} MB (its install folder)" -f $sxSize))
 
     $report.Add('## Notes')
     $report.Add('')
-    $report.Add('- "command to overlay" launches each app''s own command (`lawyerx region`, `ShareX -RectangleRegion`), so both include starting a process and handing the request to the running instance.')
-    $report.Add('- LawyerX''s hotkey row is the everyday path. ShareX''s hotkeys were left alone, since -sandbox uses its defaults and they may clash with Windows.')
-    $report.Add("- The first press after idle is printed separately by the harness and left out of the statistics.")
+    $report.Add('- Hotkey to overlay is the everyday path; both apps were driven by a real key press (SendInput). "Command to overlay" launches each app''s own command (`lawyerx region`, `ShareX -RectangleRegion`), so it also includes starting a process and handing the request to the running instance.')
+    $report.Add('- "Cold start + region" ends the app first, so it includes the app starting. ShareX starts with -sandbox (its defaults, nothing saved).')
+    $report.Add('- A frame counts as the overlay only when the app under test owns the window shown at that monitor''s centre, so other apps redrawing a monitor are not counted.')
+    $report.Add('- Both ran the same after-capture steps (ShareX''s defaults): copy to the clipboard, save the file, show the notification. Uploads were blocked.')
+    $report.Add("- The first press after idle is printed separately by the harness and left out of the statistics (not for cold runs, which are all cold).")
 }
 finally {
     # Restore first: nothing below may stop it from happening.

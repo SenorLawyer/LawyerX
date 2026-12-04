@@ -5,15 +5,18 @@
 //!
 //! * "overlay visible" is the compositor's own timestamp (`LastPresentTime` from DXGI
 //!   Desktop Duplication) of the first desktop frame, after the key press, in which
-//!   most of a monitor changed. That is the moment the capture overlay was composited.
+//!   most of a monitor changed *and* the window at that monitor's centre belongs to the
+//!   app under test (`--process`, or the launched program). Another app redrawing a whole
+//!   monitor (a video, a game, an IDE) is not mistaken for the overlay.
 //! * "on clipboard" is the arrival of WM_CLIPBOARDUPDATE after the selection is released.
 //!
 //! Because both signals come from Windows rather than from the app under test, the same
 //! run is a fair comparison between LawyerX, ShareX and anything else.
 //!
 //! Usage:
-//!   latency overlay <hotkey> [--runs N] [--dismiss <key>] [--label text]
-//!   latency clipboard <hotkey> [--runs N] [--label text]
+//!   latency overlay <hotkey> --process NAME [--runs N] [--dismiss <key>] [--label text] [--cold]
+//!   latency overlay --exe PATH [--arg A]... [--cold] ...
+//!   latency clipboard <hotkey> --process NAME [--runs N] [--label text]
 //!   latency snap <file.png> [--scale N]
 //!   latency key <hotkey>
 //!   latency proc <process-name>
@@ -166,6 +169,60 @@ mod win {
                 },
             };
             SendInput(&[input], std::mem::size_of::<INPUT>() as i32);
+        }
+    }
+
+    /// The file name of the program that owns the top-level window at the centre of `r`.
+    fn owner_at(r: &RECT) -> Option<String> {
+        unsafe {
+            let pt = POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+            let hwnd = WindowFromPoint(pt);
+            if hwnd.0.is_null() {
+                return None;
+            }
+            let root = GetAncestor(hwnd, GA_ROOT);
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(if root.0.is_null() { hwnd } else { root }, Some(&mut pid));
+            let h = windows::Win32::System::Threading::OpenProcess(windows::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let mut buf = [0u16; 1024];
+            let mut len = buf.len() as u32;
+            let ok = windows::Win32::System::Threading::QueryFullProcessImageNameW(h, windows::Win32::System::Threading::PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+            let _ = CloseHandle(h);
+            ok.then(|| {
+                let path = String::from_utf16_lossy(&buf[..len as usize]);
+                path.rsplit(['\\', '/']).next().unwrap_or("").to_string()
+            })
+        }
+    }
+
+    /// True when the app under test owns what is shown at the monitor's centre.
+    fn shown_by(w: &Watch, process: &str) -> bool {
+        owner_at(&w.rect).is_some_and(|o| o.eq_ignore_ascii_case(process))
+    }
+
+    /// Ends every process with this file name and waits until they are gone (cold runs).
+    fn kill_all(process: &str) {
+        let _ = std::process::Command::new("taskkill").args(["/F", "/IM", process]).output();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            let out = std::process::Command::new("tasklist").args(["/FI", &format!("IMAGENAME eq {process}"), "/NH"]).output();
+            if out.map(|o| !String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains(&process.to_ascii_lowercase())).unwrap_or(true) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        // Let the desktop settle after the windows went away.
+        std::thread::sleep(Duration::from_millis(1500));
+    }
+
+    /// The process the overlay must belong to: `--process`, else the launched program.
+    fn target_process(args: &[String], trigger: &Trigger) -> Res<String> {
+        if let Some(p) = arg_value(args, "--process") {
+            return Ok(p);
+        }
+        match trigger {
+            Trigger::Launch { exe, .. } => Ok(std::path::Path::new(exe).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+            Trigger::Keys(_) => Err("a hotkey trigger needs --process NAME (the app whose overlay to wait for)".into()),
         }
     }
 
@@ -330,13 +387,20 @@ mod win {
             None => Trigger::Keys(parse_combo(&arg_value(args, "--dismiss").unwrap_or_else(|| "Escape".into()))?),
         };
         let label = arg_value(args, "--label").unwrap_or(default_label);
+        let process = target_process(args, &trigger)?;
+        // Cold: the app is ended before every run, so each run includes its start; no
+        // warm-up run is set apart.
+        let cold = args.iter().any(|a| a == "--cold");
         let ws = watches()?;
         let freq = qpf();
         let mut first = Stats(Vec::new());
         let mut all = Stats(Vec::new());
         let mut misses = 0;
-        println!("overlay latency: {label} ({} monitors, {runs} runs)", ws.len());
-        for run in 0..runs + 1 {
+        println!("overlay latency: {label} ({} monitors, {runs} runs{})", ws.len(), if cold { ", cold start each run" } else { "" });
+        for run in 0..runs + usize::from(!cold) {
+            if cold {
+                kill_all(&process);
+            }
             wait_quiet(&ws, Duration::from_millis(250), Duration::from_secs(3));
             ws.iter().for_each(|w| w.drain());
             let t0 = trigger.fire()?;
@@ -348,8 +412,9 @@ mod win {
                         continue;
                     }
                     if let Some((present, changed)) = w.poll() {
-                        // Most of the monitor changed after the key press: the overlay is up.
-                        if present >= t0 && changed * 2 >= w.area() {
+                        // Most of the monitor changed after the key press, and the app's own
+                        // window is what is now shown there: the overlay is up.
+                        if present >= t0 && changed * 2 >= w.area() && shown_by(w, &process) {
                             seen[i] = Some(present);
                         }
                     }
@@ -365,7 +430,7 @@ mod win {
                 continue;
             }
             // The first run includes one-time costs (page faults, caches); report it apart.
-            if run == 0 {
+            if run == 0 && !cold {
                 println!("  first press after idle: {:.1} ms (first monitor)", times.iter().cloned().fold(f64::MAX, f64::min));
                 continue;
             }
@@ -374,8 +439,8 @@ mod win {
                 all.0.push(times.iter().cloned().fold(0.0, f64::max));
             }
         }
-        println!("{}", first.line("key press -> first monitor"));
-        println!("{}", all.line("key press -> every monitor"));
+        println!("{}", first.line(if cold { "launch -> first monitor" } else { "key press -> first monitor" }));
+        println!("{}", all.line(if cold { "launch -> every monitor" } else { "key press -> every monitor" }));
         if misses > 0 {
             println!("  {misses} run(s) showed no overlay");
         }
@@ -390,6 +455,7 @@ mod win {
         let (trigger, default_label) = Trigger::parse(args)?;
         let runs: usize = arg_value(args, "--runs").and_then(|v| v.parse().ok()).unwrap_or(10);
         let label = arg_value(args, "--label").unwrap_or(default_label);
+        let process = target_process(args, &trigger)?;
         let ws = watches()?;
         let freq = qpf();
         let hwnd = unsafe {
@@ -420,7 +486,7 @@ mod win {
             while !up && Instant::now() < deadline {
                 for w in &ws {
                     if let Some((present, changed)) = w.poll() {
-                        if present >= t0 && changed * 2 >= w.area() {
+                        if present >= t0 && changed * 2 >= w.area() && shown_by(w, &process) {
                             up = true;
                         }
                     }
@@ -431,7 +497,9 @@ mod win {
                 println!("  run {run}: overlay did not appear");
                 continue;
             }
-            std::thread::sleep(Duration::from_millis(200));
+            // Some overlays are composited before they take input (ShareX's needed more than
+            // 200 ms: half its drags were lost). The wait is outside what is measured.
+            std::thread::sleep(Duration::from_millis(700));
             mouse(MOUSEEVENTF_LEFTDOWN, ax, ay);
             std::thread::sleep(Duration::from_millis(30));
             for step in 1..=10 {
@@ -461,7 +529,8 @@ mod win {
                 }
                 None => println!("  run {run}: clipboard did not change within 5 s"),
             }
-            std::thread::sleep(Duration::from_millis(400));
+            // Let the app finish its after-capture work (saving, the notification).
+            std::thread::sleep(Duration::from_millis(1200));
             // Close anything the app may have left open (an editor, a menu).
             press(&[VK_ESCAPE]);
         }
@@ -574,13 +643,20 @@ mod win {
                 Ok(())
             }
             Some("proc") => cmd_proc(rest),
+            // Which program is shown at each monitor's centre (what overlay detection checks).
+            Some("owners") => {
+                for w in watches()? {
+                    println!("{}: {}", w.name, owner_at(&w.rect).unwrap_or_else(|| "(none)".into()));
+                }
+                Ok(())
+            }
             Some("move") => {
                 let x: i32 = rest.first().and_then(|v| v.parse().ok()).ok_or("usage: latency move <x> <y>")?;
                 let y: i32 = rest.get(1).and_then(|v| v.parse().ok()).ok_or("usage: latency move <x> <y>")?;
                 mouse(MOUSEEVENTF_MOVE, x, y);
                 Ok(())
             }
-            _ => Err("commands: overlay, clipboard, snap, proc, key, click, move".into()),
+            _ => Err("commands: overlay, clipboard, snap, proc, owners, key, click, move".into()),
         }
     }
 }

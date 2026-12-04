@@ -23,16 +23,18 @@ Set before measuring.
 | Idle memory (working set) | 40 MB | 25 MB |
 | Idle CPU | 0% | |
 
-## Verdict against the targets (2026-12-03)
+## Verdict against the targets (2026-12-04, LawyerX 1.0.0)
+
+From the head-to-head below (three monitors, timed by Windows).
 
 | Metric | Target | Measured | Result |
 |---|---|---|---|
-| Hotkey to overlay visible (p95) | 50 ms | 16-32 ms from command arrival, one monitor; key press to compositor not yet measured | **Not yet shown.** Needs `bench/compare.ps1 -Run` |
-| Selection released to image on clipboard | 20 ms | Headless stages: 1.5 ms readback of a full 2560x1440 monitor, clipboard copy moved off the path (made real 1.5 ms later). Was 16-31 ms in-app before; the remainder is not yet explained | **Pending**: the next hand test logs each stage |
-| Capture to editor window visible | 100 ms | 22-30 ms | **Met** |
-| Cold start to ready | 150 ms | 55.5 ms in-process (median of 10), 98 ms timed from outside (three monitors); overlays warm shortly after | **Met**, stretch (100 ms) met too |
-| Idle memory | 40 MB | 36 MB private, 52 MB working set | **Met** for private memory; **missed** for working set |
-| Idle CPU | 0% | 0 ms in 30 s | **Met** |
+| Hotkey to overlay visible (p95) | 50 ms | 13.2 ms on the first monitor, 55.4 ms on all three | **Met** on the first monitor (stretch too); **missed** for all three by 5 ms |
+| Selection released to image on clipboard | 20 ms | 3.0 ms median, 4.2 ms p95 | **Met**, stretch (10 ms) too |
+| Capture to editor window visible | 100 ms | 22-30 ms (in-app, 2026-12-03) | **Met** |
+| Cold start to ready | 150 ms | 134 ms median, launch to ready, timed from outside | **Met**; stretch (100 ms) missed |
+| Idle memory | 40 MB | 68 MB private, 78 MB working set | **Missed**: it has grown with the ported features (was 36 / 52 MB) |
+| Idle CPU | 0% | 0 ms in 10 s | **Met** |
 
 Working-set misses: about 23 MB is the Direct3D driver, which a GPU-rendered app cannot avoid,
 and about 20 MB is per-window interface state (see roadmap).
@@ -318,27 +320,52 @@ In the running app, before that fix (one monitor):
 | Editor open on a 2560x1440 capture | 103 MB / 106 MB |
 ## Head-to-head with ShareX 22.5.0
 
-Measured 2026-12-03 with `bench/compare.ps1 -Run` (report: `bench/results/compare-2026-12-03-1727.md`):
-i5-14600K, RX 6750 XT, three 2560x1440 monitors at 125%. Both apps are triggered the same way,
-through their own command line, and timed by Windows (compositor present times, clipboard
-sequence number), not by themselves. ShareX ran with `-sandbox`. Medians of 15 runs.
+Measured 2026-12-04 with `bench/compare.ps1 -Run`, LawyerX 1.0.0 against ShareX 22.5.0 (report:
+`bench/results/compare-2026-12-04.md`). i5-14600K, RX 6750 XT, three 2560x1440 monitors at 125%,
+Windows 11 build 26300.
 
-| Action | LawyerX | ShareX | LawyerX is |
+How it is measured, the same for both apps:
+
+- Each app is driven from outside: a real key press (SendInput), or its own command line.
+- Each is timed by Windows, not by itself. "Overlay visible" is the compositor's present time of the
+  first frame in which most of a monitor changed **and** the app's own window is the one shown there.
+  "On the clipboard" is the clipboard sequence number changing after the mouse button is released.
+- Both run ShareX's default after-capture steps: copy to the clipboard, save the file, show the
+  notification. Uploads are blocked. ShareX runs with `-sandbox` (its defaults; your settings are not
+  read), and LawyerX runs with a temporary settings folder.
+- 20 runs each (cold start: 5 runs, the app ended before each). The tables give medians, with the
+  95th percentile in brackets; the first run after idle is reported apart.
+
+| What you wait for | LawyerX | ShareX | LawyerX is |
 |---|---|---|---|
-| Command to region overlay on all 3 monitors | 21.5 ms | 176.0 ms | 8.2x faster |
-| Command to overlay on the first monitor | 2.8 ms | 7.0 ms | 2.5x faster |
-| Selection release to image on clipboard | 3.4 ms | 95.4 ms (8 of 15 runs; 7 never changed the clipboard within 5 s) | 28x faster |
-| Memory while idle (working set) | 71 MB | 416 MB | 5.9x smaller |
-| CPU used in 10 s idle | 0 ms | 219 ms | |
-| Hotkey to overlay on all 3 monitors | 9.1 ms | not measured (sandboxed ShareX keeps default hotkeys) | |
+| Hotkey to region overlay on all 3 monitors | 44.1 ms (p95 55.4) | 122.8 ms (p95 141.8) | 2.8x faster |
+| Hotkey to region overlay on the first monitor | 10.3 ms (p95 13.2) | 121.8 ms (p95 140.8) | 12x faster |
+| Selection release to image on the clipboard | 3.0 ms (p95 4.2) | 98.2 ms (p95 129.4) | 33x faster |
+| Command line to overlay on all 3 monitors (`lawyerx region`, `ShareX -RectangleRegion`) | 54.2 ms (p95 69.5) | 186.4 ms (p95 226.6) | 3.4x faster |
+| Cold start to overlay on all 3 monitors (app not running) | 213 ms (p95 257) | 1,350 ms (p95 1,435) | 6.3x faster |
 
-Not like for like, so not compared: LawyerX's launch to ready (median 112 ms) against ShareX's cold
-start straight into a region capture (304 ms to the overlay on every monitor, one run).
+| What it costs | LawyerX | ShareX | LawyerX is |
+|---|---|---|---|
+| Memory while idle (working set / private) | 77.5 MB / 68.2 MB | 295.7 MB / 241.2 MB | 3.8x smaller |
+| Memory after the run: about 70 overlays, 21 captures saved (working set / private) | 96.8 MB / 103.8 MB | 520.8 MB / 438.3 MB | 5.4x smaller |
+| CPU used in 10 s idle | 0 ms | 0 ms | the same |
+| Size on disk | 23.4 MB (two programs, no runtime) | 570.7 MB (install folder) | 24x smaller |
 
-The 5x goal holds for what a user waits on (the overlay on every screen, the clipboard) and for
-memory. The first monitor alone is 2.5x: both apps show it within a few milliseconds, near what the
-harness can tell apart. ShareX's missed clipboard runs are worth a look: the harness drags the same
-way for both apps, so ShareX may want a slower drag; its 8 good runs are the number used.
+What the numbers say:
+
+- What you notice most, the image on the clipboard after you let go, is 33x faster, and it stays
+  under 5 ms in every run.
+- LawyerX's overlay is on the first monitor in about 10 ms, then reaches the other two by 44 ms.
+  ShareX shows one window over all three monitors at once, at about 122 ms. LawyerX is faster
+  everywhere, but its later monitors are the part worth improving (see roadmap).
+- ShareX's first cold start needs about 1.3 s before its overlay shows; LawyerX's 0.2 s.
+
+Earlier report retracted: the 2026-12-03 comparison counted any large screen change as the
+overlay, so another app redrawing a monitor (a video, an IDE) could be read as LawyerX's or ShareX's
+overlay. That made LawyerX's times too low (a 2.8 ms "first monitor" median) and ShareX's single
+cold start unusable. It also let LawyerX skip saving while ShareX saved, and lost 7 of ShareX's 15
+clipboard runs to a drag that began before ShareX's window took input. All four are fixed in the
+harness; the numbers above replace it.
 
 ## Not measured yet
 
