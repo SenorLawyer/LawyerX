@@ -1,0 +1,25 @@
+name: Feature request
+description: Something ShareX has that LawyerX lacks, or an idea that makes LawyerX better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you would like
+      description: What it should do, and the problem it solves for you.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Is it in ShareX?
+      options:
+        - Yes, ShareX has it (a port)
+        - No, it is new
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where in ShareX
+      description: For a port, where ShareX has it (menu, window, setting, or source file).

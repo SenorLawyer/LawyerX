@@ -57,4 +57,6 @@ Updated 2026-12-03.
 - The toast closes without ShareX's fade (window transparency does not mix with the flip-model
   swap chain).
 - `windows` crate is 0.61; current is 0.101.
+- `chrono` is unmaintained (RUSTSEC-2026-0543, no vulnerability); dates should move to `jiff`.
+- Ellipse and Freehand region shapes (Customize toolbar can show them; they are greyed).
 - No head-to-head benchmark against ShareX has been run yet.

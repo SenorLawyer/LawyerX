@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/SenorLawyer/LawyerX/security/advisories/new
+    about: Privately, please; never in a public issue (SECURITY.md).
+  - name: How ShareX does it
+    url: https://github.com/ShareX/ShareX
+    about: LawyerX follows ShareX's behaviour; its source is the reference.

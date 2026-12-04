@@ -1,0 +1,50 @@
+name: Bug report
+description: Something does not work, or works differently from ShareX.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please check the [open issues](https://github.com/SenorLawyer/LawyerX/issues) first.
+        Security problems go [here](https://github.com/SenorLawyer/LawyerX/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Press PrintScreen
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: sharex
+    attributes:
+      label: What ShareX does
+      description: If it differs from ShareX, what ShareX does in the same case.
+  - type: input
+    id: version
+    attributes:
+      label: LawyerX version
+      description: From About (or the release / dev build you installed).
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and monitors
+      placeholder: Windows 11 24H2, two monitors at 150% and 100%
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Debug > Show debug log. Remove anything private (paths, window titles, links) first.
+      render: text

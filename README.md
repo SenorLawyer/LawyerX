@@ -1,10 +1,17 @@
 # LawyerX
 
-Fast, local-first screen capture for Windows, with macOS and Linux planned behind the same core.
+[![CI](https://github.com/SenorLawyer/LawyerX/actions/workflows/ci.yml/badge.svg)](https://github.com/SenorLawyer/LawyerX/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/SenorLawyer/LawyerX/actions/workflows/codeql.yml/badge.svg)](https://github.com/SenorLawyer/LawyerX/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/SenorLawyer/LawyerX?include_prereleases&sort=semver)](https://github.com/SenorLawyer/LawyerX/releases)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-It looks and works like ShareX (the same menus, windows, icons and names) and is built to be faster
-at every step: the overlay is up before you have finished pressing the key, the image is on the
-clipboard the moment you release the mouse, and saving, GIFs and start-up use every core.
+Fast, local-first screen capture for Windows: a Rust port of [ShareX](https://github.com/ShareX/ShareX),
+with macOS and Linux planned behind the same core.
+
+It looks and works like ShareX (the same menus, windows, icons, settings and names) and is built to be
+faster at every step: the overlay is up before you have finished pressing the key, the image is on the
+clipboard the moment you release the mouse, and saving, GIFs and start-up use every core. ShareX's
+settings files can be imported as they are.
 
 **Status: early, Windows only.** What works today is listed in [docs/roadmap.md](docs/roadmap.md).
 Nothing here is claimed to be faster than another tool unless [docs/benchmarks.md](docs/benchmarks.md)
@@ -14,7 +21,8 @@ has the measurement.
 
 - **Capture:** region (with window snapping and a magnifier), active window, entire screen, any
   monitor or window, last region, scrolling capture, auto capture, screenshot delay.
-- **Record:** MP4 with the hardware encoder (system audio optional), and GIF.
+- **Record:** MP4 with the hardware encoder (system audio, microphone and camera optional, HDR
+  tone mapping), GIF, or anything FFmpeg can make (two-pass encoding, custom commands).
 - **After capture:** copy, save (PNG, JPEG, or JPEG only when the PNG is large; ShareX naming
   patterns), upload (ShareX `.sxcu` custom uploaders), open in the editor, pin, beautify, OCR, copy
   the file or its path, show in Explorer.
@@ -37,9 +45,28 @@ has the measurement.
 
 ## Install
 
+Download `LawyerX-<version>-windows-x64.zip` from [Releases](https://github.com/SenorLawyer/LawyerX/releases),
+unzip it anywhere and run `lawyerx.exe`. Windows 10 (1903) or later, x64.
+
 `lawyerx.exe --install` copies LawyerX to `%LOCALAPPDATA%\Programs\LawyerX`, adds it to the Start menu
 and to Windows' installed apps (for your account only, no admin rights), and starts it. Remove it from
-Windows Settings > Apps, or with `lawyerx.exe --uninstall`; settings and history are kept.
+Windows Settings > Apps, or with `lawyerx.exe --uninstall`; settings and history are kept. For a portable
+copy (a USB stick), create an empty folder named `data` next to `lawyerx.exe`.
+
+**Check a download.** Each release has a `SHA256SUMS.txt` and a build provenance attestation:
+
+```powershell
+(Get-FileHash LawyerX-0.1.0-windows-x64.zip -Algorithm SHA256).Hash   # compare with SHA256SUMS.txt
+gh attestation verify LawyerX-0.1.0-windows-x64.zip -R SenorLawyer/LawyerX
+```
+
+### Updates
+
+With *Automatically check for updates* on (Application settings > General), LawyerX looks for a newer
+release at start and every hour, on the channel you pick (Release or Pre-release), and asks before
+anything is downloaded. *Install dev build...* offers the latest development build: CI rebuilds it from
+`main` after every change that passes the checks. Every update is checked against the release's
+SHA-256 list before it replaces the program, and the old copy is kept until the next start.
 
 ## Build and run
 
@@ -89,11 +116,21 @@ Change them, or add hotkeys for any tool, in Hotkey settings.
 | [docs/platforms.md](docs/platforms.md) | What each OS allows, and what is verified where |
 | [docs/research.md](docs/research.md) | What competing tools do well and badly |
 
+## Contributing and security
+
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first. Please report security
+problems privately, as [SECURITY.md](SECURITY.md) explains, not in public issues. Everyone taking part
+follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Licence
 
-MIT. No code is copied from ShareX, Flameshot, Greenshot, Spectacle or ksnip, which are GPL. The icons
-are ShareX's icon set, which is CC BY 3.0 (credited in `crates/lawyerx/res/icons/NOTICE.md` and in
-About). The PNG encoder's fixed Huffman tables come from fdeflate (MIT or Apache-2.0).
+LawyerX is free software under the [GNU General Public License v3.0 or later](LICENSE).
+
+It is a port of [ShareX](https://github.com/ShareX/ShareX) (© ShareX Team, GPL-3.0): it follows
+ShareX's behaviour and code closely, and ships its default settings. The icons are ShareX's icon
+set, licensed CC BY 3.0 (credited in [`crates/lawyerx/res/icons/NOTICE.md`](crates/lawyerx/res/icons/NOTICE.md)
+and in About). The PNG encoder's fixed Huffman tables come from fdeflate (MIT or Apache-2.0).
+LawyerX is not affiliated with or endorsed by the ShareX project.
 
 ## Benchmarks
 

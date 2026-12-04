@@ -78,6 +78,9 @@ fn main() {
     println!("cargo:rerun-if-changed=src/logo.rs");
     println!("cargo:rerun-if-changed=res/lawyerx.manifest");
     println!("cargo:rerun-if-changed=build.rs");
+    // Set by CI for development builds: the commit, so the updater knows which build runs.
+    println!("cargo:rerun-if-env-changed=LAWYERX_COMMIT");
+    println!("cargo:rerun-if-env-changed=LAWYERX_DEV_BUILD");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -105,7 +108,7 @@ BEGIN
       VALUE "FileDescription", "LawyerX"
       VALUE "FileVersion", "{version}"
       VALUE "InternalName", "lawyerx"
-      VALUE "LegalCopyright", "MIT licence"
+      VALUE "LegalCopyright", "GPL-3.0-or-later"
       VALUE "OriginalFilename", "lawyerx.exe"
       VALUE "ProductName", "LawyerX"
       VALUE "ProductVersion", "{version}"

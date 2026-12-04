@@ -291,7 +291,7 @@ impl AboutWin {
                 p.text(pos2(box_r.center().x, box_r.min.y + 225.0 + 30.0), Align2::CENTER_CENTER, "LawyerX", theme::semibold(50.0), sx.text);
                 let title = format!("LawyerX {}", env!("CARGO_PKG_VERSION"));
                 p.text(pos2(pane.center().x, box_r.max.y + 14.0 + 14.0), Align2::CENTER_CENTER, title, theme::semibold(21.0), sx.text);
-                let galley = p.layout("Copyright © 2026 LawyerX. MIT licence.".into(), theme::ui(12.0), sx.text_secondary, pane.width());
+                let galley = p.layout("Copyright © 2026 LawyerX contributors. GPL-3.0-or-later; a port of ShareX.".into(), theme::ui(12.0), sx.text_secondary, pane.width());
                 p.galley(pos2(pane.center().x - galley.size().x / 2.0, bottom.y - galley.size().y), galley, sx.text_secondary);
             }
             Some(g) => stats(ui, &sx, g, box_r),
