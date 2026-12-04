@@ -48,7 +48,9 @@ jobs:
       - name: Changed since the last dev build?
         id: changed
         run: |
-          last=$(gh release view dev --json body -q .body 2>/dev/null | sed -n 's/^Commit: *\([0-9a-f]\{40\}\).*/\1/p' | head -1)
+          # No dev release yet (the first build): build.
+          body=$(gh release view dev --json body -q .body 2>/dev/null || true)
+          last=$(printf '%s\n' "$body" | sed -n 's/^Commit: *\([0-9a-f]\{40\}\).*/\1/p' | head -1)
           if [ -z "$last" ] || ! git cat-file -e "$last^{commit}" 2>/dev/null; then
             echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
