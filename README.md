@@ -80,7 +80,8 @@ For a build to hand out, `cargo build --profile dist` (in `target\dist\`) optimi
 program as one unit: 10% smaller, no slower to start, about five times longer to build.
 
 Other commands: `window`, `fullscreen`, `record`, `gif`, `palette`, `edit`, `pin`, `show`,
-`settings`, `cancel`, `quit`, and `--edit-file <image>`, `--upload-file <file>`, `--pin-file <image>`.
+`settings`, `cancel`, `quit`, `update` (check the update channel now and install a newer
+build without asking), `update-dev` (the same with the development build), and `--edit-file <image>`, `--upload-file <file>`, `--pin-file <image>`.
 
 ### Command line: `lx`
 

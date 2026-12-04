@@ -148,6 +148,8 @@ fn command_code(name: &str) -> Option<u32> {
         "record" => 10,
         "gif" => 11,
         "pin" => 12,
+        "update" => 17,
+        "update-dev" => 18,
         _ => return None,
     })
 }

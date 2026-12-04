@@ -117,6 +117,11 @@ pub mod command {
     pub const PIN_FILE: u32 = 15;
     /// ShareX's `-ImageEffect "<file>.sxie"`: import an image effect package.
     pub const IMAGE_EFFECT: u32 = 16;
+    /// `lawyerx update`: check the update channel now and, if there is a newer build, install
+    /// it and restart without asking (the command is the asking). `update-dev`: the same with
+    /// the development build (Install dev build).
+    pub const UPDATE: u32 = 17;
+    pub const UPDATE_DEV: u32 = 18;
 
     pub fn takes_path(code: u32) -> bool {
         matches!(code, EDIT_FILE | UPLOAD_FILE | PIN_FILE | IMAGE_EFFECT)
@@ -141,6 +146,8 @@ pub mod command {
             "upload-file" | "upload" | "u" => UPLOAD_FILE,
             "pin-file" | "p" => PIN_FILE,
             "image-effect" | "imageeffect" | "ImageEffect" => IMAGE_EFFECT,
+            "update" => UPDATE,
+            "update-dev" => UPDATE_DEV,
             _ => return None,
         })
     }
@@ -6364,6 +6371,8 @@ impl ApplicationHandler<UserEvent> for App {
                 command::WINDOW => self.run_action(el, Action::ActiveWindow),
                 command::CANCEL => self.finish_overlay(Outcome::Cancelled),
                 command::QUIT => el.exit(),
+                command::UPDATE => self.update_now(None),
+                command::UPDATE_DEV => self.update_now(Some(lx_core::update::Channel::Dev)),
                 command::EDIT => self.edit_last(el),
                 _ => {}
             },

@@ -27,6 +27,8 @@ pub(super) struct Updates {
     busy: bool,
     offered: Option<Release>,
     ticking: bool,
+    /// `lawyerx update`: install what is found and restart, without the questions.
+    unattended: bool,
 }
 
 /// This build: its version, and the commit for a development build.
@@ -110,7 +112,10 @@ fn install(release: &Release) -> Result<(), String> {
 impl App {
     /// At start: the automatic checks (when on), and the old files of an update removed.
     pub(super) fn start_updates(&mut self) {
-        let _ = std::thread::Builder::new().name("lx-update-cleanup".into()).spawn(remove_old_files);
+        let _ = std::thread::Builder::new().name("lx-update-cleanup".into()).spawn(|| {
+            remove_old_files();
+            lx_platform::os::install::refresh_registration(env!("CARGO_PKG_VERSION"));
+        });
         if !self.updates.ticking {
             self.updates.ticking = true;
             let proxy = self.proxy.clone();
@@ -151,6 +156,16 @@ impl App {
         });
     }
 
+    /// `lawyerx update` (the chosen channel) and `lawyerx update-dev`: check now, install a
+    /// newer build and restart, with no questions; a failure is still shown.
+    pub(super) fn update_now(&mut self, channel: Option<Channel>) {
+        let channel = channel.unwrap_or_else(|| self.channel());
+        self.updates.unattended = true;
+        self.updates.offered = None;
+        log::info!("update requested from the command line ({channel:?})");
+        self.check_updates(channel, true);
+    }
+
     pub(super) fn update_msg(&mut self, msg: UpdateMsg) {
         use crate::msgbox::{Buttons, Icon};
         match msg {
@@ -179,11 +194,18 @@ impl App {
                 );
                 let _ = manual;
                 self.updates.offered = Some(*release);
+                if self.updates.unattended {
+                    log::info!("installing {} (asked from the command line)", self.updates.offered.as_ref().map(|r| r.version_text()).unwrap_or_default());
+                    self.update_answer(true);
+                    return;
+                }
                 self.boxes.ask(crate::boxes::Ask::Message { text, caption: "Update is available".into(), buttons: Buttons::YesNo, icon: Icon::Information }, crate::boxes::Then::InstallUpdate);
                 let _ = self.proxy.send_event(UserEvent::Wake);
             }
             UpdateMsg::UpToDate { manual } => {
                 self.updates.busy = false;
+                self.updates.unattended = false;
+                log::info!("update check: up to date");
                 if manual {
                     self.boxes.ask(crate::boxes::Ask::message("LawyerX is up to date.", "LawyerX", Icon::Information), crate::boxes::Then::Nothing);
                     let _ = self.proxy.send_event(UserEvent::Wake);
@@ -191,6 +213,7 @@ impl App {
             }
             UpdateMsg::Failed { error, manual } => {
                 self.updates.busy = false;
+                self.updates.unattended = false;
                 log::warn!("update check failed: {error}");
                 if manual {
                     self.boxes.ask(crate::boxes::Ask::message(format!("Update check failed.\n\n{error}"), "LawyerX", Icon::Error), crate::boxes::Then::Nothing);
@@ -201,12 +224,19 @@ impl App {
                 self.updates.busy = false;
                 self.updates.offered = None;
                 log::info!("updated to {version}");
+                if std::mem::take(&mut self.updates.unattended) {
+                    RESTART.store(RESTART_NORMAL, std::sync::atomic::Ordering::SeqCst);
+                    self.pending_cmds.push(Cmd::Exit);
+                    let _ = self.proxy.send_event(UserEvent::Wake);
+                    return;
+                }
                 let text = format!("LawyerX was updated to {version}.\n\nRestart now to use it?");
                 self.boxes.ask(crate::boxes::Ask::Message { text, caption: "LawyerX".into(), buttons: Buttons::YesNo, icon: Icon::Question }, crate::boxes::Then::RestartAfterUpdate);
                 let _ = self.proxy.send_event(UserEvent::Wake);
             }
             UpdateMsg::InstallFailed(e) => {
                 self.updates.busy = false;
+                self.updates.unattended = false;
                 self.updates.offered = None;
                 log::error!("update failed: {e}");
                 self.boxes.ask(crate::boxes::Ask::message(format!("The update could not be installed.\n\n{e}"), "LawyerX", Icon::Error), crate::boxes::Then::Nothing);

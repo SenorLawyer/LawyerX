@@ -126,6 +126,18 @@ pub fn install(version: &str) -> Result<PathBuf, String> {
     Ok(exe)
 }
 
+/// After an update replaced the installed program: Windows' installed apps list shows the
+/// version that now runs. Does nothing for a copy that is not the installed one.
+pub fn refresh_registration(version: &str) {
+    let (Ok(me), Some(dir)) = (std::env::current_exe(), install_dir()) else { return };
+    let exe = dir.join("lawyerx.exe");
+    if !me.eq(&exe) {
+        return;
+    }
+    let size_kb = std::fs::metadata(&exe).map(|m| (m.len() / 1024) as u32).unwrap_or(0);
+    let _ = write_values(UNINSTALL_KEY, &uninstall_values(&exe, version, size_kb));
+}
+
 /// Removes the shortcut and the registration, start-with-Windows and Explorer entries.
 /// Settings and history are kept. Call `remove_folder_after_exit` last.
 pub fn uninstall() -> Result<(), String> {
