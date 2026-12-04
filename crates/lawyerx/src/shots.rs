@@ -667,7 +667,7 @@ fn shots_settings_controls() {
                     p.check_soon("Capture with transparency", false);
                     p.line(|p| {
                         p.button("Open folder");
-                        p.button_soon("Test");
+                        p.button("Test");
                     });
                 });
                 p.card_enabled(false, "Screen recording", |p| {

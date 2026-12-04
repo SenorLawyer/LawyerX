@@ -177,6 +177,8 @@ pub enum Cmd {
     TestUpload(u8),
     /// ScreenshotDelayJustOnce: the screenshot delay goes back to 0 after one capture.
     ToggleDelayOnce,
+    /// Application settings > Install dev build...
+    InstallDevBuild,
     /// Open the tray icon's menu (ShareX's Toggle tray menu).
     ShowTrayMenu,
     /// Show or close ShareX's Actions toolbar.

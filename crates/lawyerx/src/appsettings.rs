@@ -61,6 +61,9 @@ impl AppDoc {
 /// Every field `AppView` reads; the Application settings window greys out the rest.
 pub const HONOURED: &[&str] = &[
     "ShowTray",
+    "AutoCheckUpdate",
+    "UpdateChannel",
+    "ScreenshotDelayJustOnce",
     "TrayLeftClickAction",
     "TrayLeftDoubleClickAction",
     "TrayMiddleClickAction",

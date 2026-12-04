@@ -710,15 +710,6 @@ impl<'a> PageUi<'a> {
         en && resp.clicked()
     }
 
-    /// A ShareX button LawyerX does not have yet: greyed out.
-    pub fn button_soon(&mut self, text: &str) {
-        self.word(text);
-        if self.drawing() {
-            let sx = self.sx;
-            button(self.ui(), &sx, text, false).on_hover_text(NOT_YET);
-        }
-    }
-
     /// Controls side by side (ButtonRow, InputWithButton), 8 px apart.
     pub fn line(&mut self, add: impl FnOnce(&mut PageUi)) {
         if !self.drawing() {

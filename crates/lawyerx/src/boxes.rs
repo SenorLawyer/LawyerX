@@ -86,6 +86,10 @@ pub enum Then {
     ResetSettings,
     /// The image editor's exit confirmation (its number): Yes saves and closes, No closes.
     EditorExit(u64),
+    /// "Update is available": Yes downloads and installs it.
+    InstallUpdate,
+    /// "LawyerX was updated": Yes restarts it.
+    RestartAfterUpdate,
 }
 
 /// Which settings a picked colour goes to.

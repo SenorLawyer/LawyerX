@@ -34,6 +34,7 @@ pub mod ruler;
 pub mod imagetools;
 pub mod scrollstitch;
 pub mod sharex;
+pub mod update;
 pub mod upload;
 pub mod winstyle;
 

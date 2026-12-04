@@ -37,6 +37,8 @@ pub enum AppRequest {
     ImportShareX,
     /// Open ShareX's quick task menu editor.
     EditQuickTaskMenu,
+    /// CheckDevBuildAsync: the development build, offered if it is not the one running.
+    InstallDevBuild,
     /// Print > "Image print settings...".
     ImagePrintSettings,
     /// Settings > Export...: a backup with the settings and/or the history.
@@ -120,8 +122,12 @@ impl AppWin {
             let mut c = Ctx::new(&mut doc, false);
             match id {
                 "general" => {
-                    if general_page(p, &mut c) {
+                    let (quick, dev) = general_page(p, &mut c);
+                    if quick {
                         out.push(AppRequest::EditQuickTaskMenu);
+                    }
+                    if dev {
+                        out.push(AppRequest::InstallDevBuild);
                     }
                 }
                 "theme" => theme_page(p, &mut c, &mut spacing_preview_area),
@@ -197,8 +203,10 @@ fn job_options() -> Vec<(String, &'static str)> {
 }
 
 /// Returns whether "Edit quick task menu..." was clicked.
-fn general_page(p: &mut PageUi, c: &mut Ctx<AppDoc>) -> bool {
+/// The General page; true for each of Edit quick task menu and Install dev build pressed.
+fn general_page(p: &mut PageUi, c: &mut Ctx<AppDoc>) -> (bool, bool) {
     let mut edit_quick = false;
+    let mut dev_build = false;
     p.card("Application", |p| {
         c.label_w = 190.0;
         c.combo(p, "Language:", "Language", &[("Automatic", "Automatic")], None);
@@ -229,9 +237,11 @@ fn general_page(p: &mut PageUi, c: &mut Ctx<AppDoc>) -> bool {
         c.check(p, "Automatically check for updates", "AutoCheckUpdate");
         let auto = c.doc.bool("AutoCheckUpdate");
         p.enabled(auto, |p| c.combo(p, "Update channel:", "UpdateChannel", &[("Release", "Release"), ("PreRelease", "Pre-release")], None));
-        p.button_soon("Install dev build...");
+        if p.button("Install dev build...") {
+            dev_build = true;
+        }
     });
-    edit_quick
+    (edit_quick, dev_build)
 }
 
 /// ThemeOptions.ResetSpacing: every area follows Compact mode again.

@@ -70,10 +70,14 @@ pub enum UserEvent {
     Recorded(Box<Capture>, Result<recording::Recorded, String>),
     /// A worker thread waits for an answer (crate::prompt).
     Ask(Box<crate::prompt::Pending>),
+    /// An update check or installation finished (or the hourly check is due).
+    Update(UpdateMsg),
 }
 
 mod uploads;
 mod backups;
+mod updates;
+pub use updates::UpdateMsg;
 
 /// ShareX's notification sounds (NotificationSound).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,8 +90,11 @@ pub enum Sound {
 
 /// Started with `-silent` (StartupOptions.SilentRun).
 pub static STARTED_SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// Restart as administrator was chosen: `main` starts LawyerX again, elevated, once this one ends.
-pub static RESTART_AS_ADMIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// What `main` does once this instance has ended: nothing, start LawyerX again (after an
+/// update), or start it again elevated (Restart as administrator).
+pub static RESTART: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub const RESTART_NORMAL: u8 = 1;
+pub const RESTART_ADMIN: u8 = 2;
 use uploads::{AfterUpload, UrlStage, UrlStep};
 
 /// Command codes shared by the command line and the control channel.
@@ -456,6 +463,7 @@ pub struct App {
     pending_delayed: Option<(Delayed, Instant)>,
     /// File > New from screenshot: the editor (and its window) waiting for the capture.
     capture_to_editor: Option<(u64, WindowId)>,
+    updates: updates::Updates,
     /// Create the overlay windows on the next turn of the event loop.
     pending_warm: bool,
     /// Counts captures, so late replies are matched to the capture they belong to.
@@ -725,6 +733,7 @@ impl App {
             forced_tasks: None,
             pending_delayed: None,
             capture_to_editor: None,
+            updates: Default::default(),
             pending_warm: false,
             capture_seq: 0,
             system_dark: true,
@@ -785,6 +794,7 @@ impl App {
         // CleanupManager.CleanupAsync.
         let app_doc = self.settings.app_doc().clone();
         let _ = std::thread::Builder::new().name("lx-cleanup".into()).spawn(move || crate::settings::cleanup(&app_doc));
+        self.start_updates();
         // MouseHighlighterManager.ActivateOnStartup.
         if self.mouse_hl_options().auto_activate {
             self.set_mouse_highlighter(Some(true), None);
@@ -2951,7 +2961,7 @@ impl App {
                 el.exit()
             }
             Cmd::RestartAsAdmin => {
-                RESTART_AS_ADMIN.store(true, std::sync::atomic::Ordering::SeqCst);
+                RESTART.store(RESTART_ADMIN, std::sync::atomic::Ordering::SeqCst);
                 self.run_cmd(el, Cmd::Exit);
             }
             Cmd::ToggleDelayOnce => {
@@ -2960,6 +2970,7 @@ impl App {
                 self.settings_changed();
             }
             Cmd::TestUpload(which) => self.test_upload(which),
+            Cmd::InstallDevBuild => self.check_updates(lx_core::update::Channel::Dev, true),
         }
     }
 
@@ -6340,6 +6351,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Watched(row, path, move_file) => self.watched_file(row, path, move_file),
             UserEvent::Service(reply) => self.service_reply(el, reply),
             UserEvent::Ask(p) => self.on_ask(el, *p),
+            UserEvent::Update(m) => self.update_msg(m),
             UserEvent::Command(code) => match code {
                 command::SHOW => self.open_main(el),
                 command::SETTINGS => self.open_dialog(el, Dialog::ApplicationSettings),

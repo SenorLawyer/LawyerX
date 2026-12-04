@@ -165,6 +165,20 @@ Application settings > Integration adds "Edit with LawyerX", "Upload with Lawyer
 to the right-click menu of image files (for your Windows account only). The same works from a
 terminal: `lawyerx --edit-file <image>`, `--upload-file <file>`, `--pin-file <image>`.
 
+## Updates
+
+Application settings > General > Updates. With *Automatically check for updates* on, LawyerX asks
+GitHub for a newer release at start and every hour, on the channel you choose: *Release*, or
+*Pre-release* to get betas too. Nothing is downloaded until you say Yes. Saying No stops the checks
+until LawyerX starts again.
+
+*Install dev build...* offers the newest development build, made by CI from `main` after every change
+that passes the checks. It can be broken; it says which commit it is.
+
+An update is checked against the release's `SHA256SUMS.txt` before it replaces `lawyerx.exe` and
+`lx.exe`. The old files stay next to the new ones as `.old` until the next start. Then LawyerX offers to
+restart. These checks are the only time LawyerX contacts anything you did not set up yourself.
+
 ## Files
 
 | What | Where |

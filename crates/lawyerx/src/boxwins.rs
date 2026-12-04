@@ -364,6 +364,18 @@ impl App {
             self.redraw_dialogs();
             return;
         }
+        if matches!(then, Then::InstallUpdate) {
+            self.update_answer(matches!(answer, Answer::Button(crate::msgbox::Answer::Yes, _)));
+            return;
+        }
+        if matches!(then, Then::RestartAfterUpdate) {
+            if matches!(answer, Answer::Button(crate::msgbox::Answer::Yes, _)) {
+                RESTART.store(RESTART_NORMAL, std::sync::atomic::Ordering::SeqCst);
+                self.pending_cmds.push(Cmd::Exit);
+                let _ = self.proxy.send_event(UserEvent::Wake);
+            }
+            return;
+        }
         if let (Then::EditorExit(eid), Answer::Button(a, _)) = (&then, &answer) {
             let eid = *eid;
             match a {
