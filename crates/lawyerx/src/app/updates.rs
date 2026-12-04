@@ -259,6 +259,24 @@ mod tests {
         assert!(unpack(&zip, &sums, "other.zip").is_err());
     }
 
+    /// The whole check against the real repository: the release list, the dev build, its
+    /// download and checksum. Nothing is replaced. Needs the network.
+    #[test]
+    #[ignore]
+    fn the_dev_build_downloads_and_checks_out() {
+        let list = update::fetch().unwrap();
+        let mine = Current { version: "0.0.1".into(), commit: Some("0".repeat(40)), dev: true };
+        let dev = update::newer(&list, &mine, Channel::Dev).expect("a dev build is out");
+        let package = dev.package().unwrap();
+        let sums = String::from_utf8(update::download(&dev.sums().unwrap().url, 1 << 20, |_| {}).unwrap()).unwrap();
+        let zip = update::download(&package.url, 512 << 20, |_| {}).unwrap();
+        let files = unpack(&zip, &sums, &package.name).unwrap();
+        assert_eq!(files.iter().map(|f| f.0).collect::<Vec<_>>(), ["lawyerx.exe", "lx.exe"]);
+        // The running build is that commit: nothing to offer.
+        let same = Current { commit: dev.commit.clone(), ..mine };
+        assert!(update::newer(&list, &same, Channel::Dev).is_none());
+    }
+
     /// A package made by tools\package.ps1: `$env:LAWYERX_PACKAGE="dist\LawyerX-...zip"`.
     #[test]
     #[ignore]
