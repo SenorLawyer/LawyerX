@@ -135,5 +135,17 @@ LawyerX is not affiliated with or endorsed by the ShareX project.
 
 ## Benchmarks
 
+LawyerX 1.0.0 against ShareX 22.5.0 on one machine (i5-14600K, three 2560x1440 monitors), both
+timed by Windows rather than by themselves, both running ShareX's default after-capture steps.
+Medians of 20 runs; method and every number in [docs/benchmarks.md](docs/benchmarks.md).
+
+| | LawyerX | ShareX | |
+|---|---|---|---|
+| Hotkey to region overlay on all 3 monitors | 44 ms | 123 ms | 2.8x faster |
+| Release the selection to image on the clipboard | 3.0 ms | 98 ms | 33x faster |
+| Cold start to overlay | 213 ms | 1,350 ms | 6.3x faster |
+| Memory while idle (working set) | 78 MB | 296 MB | 3.8x smaller |
+| Size on disk | 23 MB | 571 MB | 24x smaller |
+
 `.\bench\all.ps1` runs every headless benchmark and writes a dated report to `bench\results\`.
 `.\bench\compare.ps1 -Run` times LawyerX against ShareX (it takes over the screens for a few minutes).
