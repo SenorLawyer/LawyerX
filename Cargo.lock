@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "capture-probe"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "windows",
 ]
@@ -1133,7 +1133,7 @@ dependencies = [
 
 [[package]]
 name = "latency"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "lx-core",
  "windows",
@@ -1141,7 +1141,7 @@ dependencies = [
 
 [[package]]
 name = "lawyerx"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "dirs",
  "egui",
@@ -1256,7 +1256,7 @@ dependencies = [
 
 [[package]]
 name = "lx-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "color_quant",
  "crc32fast",
@@ -1280,7 +1280,7 @@ dependencies = [
 
 [[package]]
 name = "lx-platform"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "lx-core",

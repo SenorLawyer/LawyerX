@@ -4,7 +4,7 @@ members = ["crates/lx-core", "crates/lx-platform", "crates/lawyerx", "bench/capt
 default-members = ["crates/lawyerx"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 authors = ["LawyerX contributors"]

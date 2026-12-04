@@ -13,7 +13,7 @@ faster at every step: the overlay is up before you have finished pressing the ke
 clipboard the moment you release the mouse, and saving, GIFs and start-up use every core. ShareX's
 settings files can be imported as they are.
 
-**Status: early, Windows only.** What works today is listed in [docs/roadmap.md](docs/roadmap.md).
+**Status: 1.0, Windows only (macOS and Linux are planned).** What works today is listed in [docs/roadmap.md](docs/roadmap.md).
 Nothing here is claimed to be faster than another tool unless [docs/benchmarks.md](docs/benchmarks.md)
 has the measurement.
 
