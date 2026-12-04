@@ -1,0 +1,51 @@
+# cargo-deny: what CI checks about the dependencies (`cargo deny check`).
+# - advisories: no crate with a known vulnerability (RustSec), none unmaintained that we use directly.
+# - licenses: only licences that fit LawyerX's own licence (GPL-3.0-or-later) and redistribution.
+# - bans / sources: crates come from crates.io only; duplicate versions are reported, not fatal.
+
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+unmaintained = "workspace"
+ignore = [
+    # chrono is unmaintained (no vulnerability). LawyerX uses it for dates in file names and
+    # history; moving to jiff is tracked in docs/roadmap.md.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no known vulnerability; jiff migration planned" },
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "BSL-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "IJG",
+    "CDLA-Permissive-2.0",
+    # LawyerX's own crates.
+    "GPL-3.0-or-later",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

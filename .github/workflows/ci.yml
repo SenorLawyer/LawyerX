@@ -1,13 +1,15 @@
 # Protects main: clippy and tests for the crates a change touches, on Windows (the only
-# platform LawyerX runs on today). Packaging lives in release.yml, not here.
+# platform LawyerX runs on today); the dependencies' licences and advisories; the workflows
+# themselves. Packaging lives in dev-build.yml and release.yml.
 name: CI
 
+# No path filters: the checks are required, so they must report on every PR. A change that
+# touches no code finishes in seconds (the crate selection below finds nothing to test).
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**/*.md", "bench/results/**", "LICENSE"]
   pull_request:
-    paths-ignore: ["docs/**", "**/*.md", "bench/results/**", "LICENSE"]
+  merge_group:
   workflow_dispatch:
 
 # A newer push to the same branch or PR replaces the run in progress.
@@ -43,7 +45,7 @@ jobs:
       - name: Select crates
         id: select
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
             files="Cargo.toml"
@@ -78,3 +80,25 @@ jobs:
       - name: Tests
         if: steps.select.outputs.pkgs != ''
         run: cargo test ${{ steps.select.outputs.pkgs }} --locked
+
+  deps:
+    name: Dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Licences, RustSec advisories, crate sources (deny.toml).
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: actionlint
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/914e7df21a07ef503a81201c76d2b11c789d3fca/scripts/download-actionlint.bash | bash -s 1.7.12
+          ./actionlint -color
