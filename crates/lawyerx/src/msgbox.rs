@@ -14,20 +14,14 @@ pub const MAX_BODY_H: f32 = 420.0;
 /// The footer: 12 + 36 px buttons + 12, under a 1 px line.
 pub const FOOTER_H: f32 = 1.0 + 12.0 + 36.0 + 12.0;
 
-/// ShareX's MessageBoxButtons (all of them, as callers may use any).
-#[allow(dead_code)]
+/// ShareX's MessageBoxButtons, the sets LawyerX asks with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Buttons {
     Ok,
-    OkCancel,
-    AbortRetryIgnore,
     YesNoCancel,
     YesNo,
-    RetryCancel,
-    CancelTryContinue,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     None,
@@ -42,13 +36,8 @@ pub enum Icon {
 pub enum Answer {
     Ok,
     Cancel,
-    Abort,
-    Retry,
-    Ignore,
     Yes,
     No,
-    TryAgain,
-    Continue,
 }
 
 impl Buttons {
@@ -57,12 +46,8 @@ impl Buttons {
         use Answer as A;
         match self {
             Buttons::Ok => &[(A::Ok, "OK")],
-            Buttons::OkCancel => &[(A::Ok, "OK"), (A::Cancel, "Cancel")],
-            Buttons::AbortRetryIgnore => &[(A::Abort, "Abort"), (A::Retry, "Retry"), (A::Ignore, "Ignore")],
             Buttons::YesNoCancel => &[(A::Yes, "Yes"), (A::No, "No"), (A::Cancel, "Cancel")],
             Buttons::YesNo => &[(A::Yes, "Yes"), (A::No, "No")],
-            Buttons::RetryCancel => &[(A::Retry, "Retry"), (A::Cancel, "Cancel")],
-            Buttons::CancelTryContinue => &[(A::Cancel, "Cancel"), (A::TryAgain, "Try again"), (A::Continue, "Continue")],
         }
     }
 
@@ -71,8 +56,8 @@ impl Buttons {
     pub fn cancel(self) -> Option<Answer> {
         match self {
             Buttons::Ok => Some(Answer::Ok),
-            Buttons::OkCancel | Buttons::YesNoCancel | Buttons::RetryCancel | Buttons::CancelTryContinue => Some(Answer::Cancel),
-            Buttons::YesNo | Buttons::AbortRetryIgnore => None,
+            Buttons::YesNoCancel => Some(Answer::Cancel),
+            Buttons::YesNo => None,
         }
     }
 }
@@ -95,14 +80,6 @@ pub struct MsgBox {
 impl MsgBox {
     pub fn new(text: impl Into<String>, caption: impl Into<String>, buttons: Buttons, icon: Icon) -> Self {
         Self { text: text.into(), caption: caption.into(), buttons, icon, default: 0, check: None, result: None, focus: 0, keyboard: false }
-    }
-
-    /// MessageBoxDefaultButton (callers on other branches use it).
-    #[allow(dead_code)]
-    pub fn default_button(mut self, i: usize) -> Self {
-        self.default = i.min(self.buttons.list().len() - 1);
-        self.focus = self.default;
-        self
     }
 
     pub fn with_check(mut self, text: impl Into<String>) -> Self {
@@ -272,11 +249,9 @@ mod tests {
     #[test]
     fn buttons_and_their_close_result() {
         assert_eq!(Buttons::YesNoCancel.list().iter().map(|b| b.1).collect::<Vec<_>>(), ["Yes", "No", "Cancel"]);
-        assert_eq!(Buttons::CancelTryContinue.list()[1], (Answer::TryAgain, "Try again"));
         assert_eq!(Buttons::Ok.cancel(), Some(Answer::Ok));
-        assert_eq!(Buttons::RetryCancel.cancel(), Some(Answer::Cancel));
+        assert_eq!(Buttons::YesNoCancel.cancel(), Some(Answer::Cancel));
         assert_eq!(Buttons::YesNo.cancel(), None);
-        assert_eq!(Buttons::AbortRetryIgnore.cancel(), None);
     }
 
     #[test]
@@ -284,7 +259,7 @@ mod tests {
         let mut m = MsgBox::new("Delete?", "LawyerX", Buttons::YesNo, Icon::Question);
         assert!(!m.try_close(), "Yes/No cannot be closed with the title bar");
         assert_eq!(m.result, None);
-        let mut m = MsgBox::new("Saved", "LawyerX", Buttons::OkCancel, Icon::None);
+        let mut m = MsgBox::new("Save?", "LawyerX", Buttons::YesNoCancel, Icon::None);
         assert!(m.try_close());
         assert_eq!(m.result, Some(Answer::Cancel));
         // A button answer stays.
@@ -292,12 +267,6 @@ mod tests {
         m.result = Some(Answer::Yes);
         assert!(m.try_close());
         assert_eq!(m.result, Some(Answer::Yes));
-    }
-
-    #[test]
-    fn default_button_is_clamped() {
-        let m = MsgBox::new("x", "", Buttons::YesNo, Icon::None).default_button(3);
-        assert_eq!(m.default, 1);
     }
 
     #[test]
@@ -318,13 +287,13 @@ mod tests {
                 crate::dlgui::frame(&ctx, input, |ui| m.ui(ui, true));
             }
         };
-        let mut m = MsgBox::new("Delete this file?", "LawyerX", Buttons::YesNo, Icon::Question).default_button(1);
+        let mut m = MsgBox::new("Delete this file?", "LawyerX", Buttons::YesNo, Icon::Question);
         run(&mut m, Key::Enter);
-        assert_eq!(m.result, Some(Answer::No));
+        assert_eq!(m.result, Some(Answer::Yes));
         let mut m = MsgBox::new("x", "", Buttons::YesNo, Icon::None);
         run(&mut m, Key::Escape);
         assert_eq!(m.result, None, "no cancel button: Escape does nothing");
-        let mut m = MsgBox::new("x", "", Buttons::RetryCancel, Icon::Error);
+        let mut m = MsgBox::new("x", "", Buttons::YesNoCancel, Icon::Error);
         run(&mut m, Key::Escape);
         assert_eq!(m.result, Some(Answer::Cancel));
         let mut m = MsgBox::new("x", "", Buttons::YesNoCancel, Icon::None);

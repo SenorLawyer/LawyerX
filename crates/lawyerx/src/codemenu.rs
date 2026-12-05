@@ -91,14 +91,6 @@ impl VarMenu {
         m.entries = entries;
         m
     }
-
-    /// AttachFilenamePatternMenu without `skip` (the sub folder pattern fields).
-    #[allow(dead_code)]
-    pub fn filename_pattern(skip: &[&str]) -> Self {
-        let mut m = VarMenu { entries: Vec::new(), tokens: Vec::new() };
-        m.entries = m.filename(skip);
-        m
-    }
 }
 
 /// Puts `token` in place of the selected chars `start..end` of `text`; returns the caret (a

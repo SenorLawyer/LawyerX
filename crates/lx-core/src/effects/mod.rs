@@ -64,12 +64,6 @@ impl Rng {
         Rng(Cell::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1))
     }
 
-    /// Seeded from the clock.
-    pub fn from_time() -> Self {
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
-        Rng::new(t)
-    }
-
     fn step(&self) -> u64 {
         let mut x = self.0.get();
         x ^= x << 13;

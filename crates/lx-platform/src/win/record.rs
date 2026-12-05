@@ -513,6 +513,7 @@ impl Recorder {
 
     /// Blocks up to `timeout` until frames are flowing. Ok(true) = recording, Ok(false) = still
     /// starting, Err = setup failed (the worker's own error; `stop` then reports only its text).
+    #[cfg(test)]
     pub fn wait_started(&self, timeout: Duration) -> Result<bool, RecordError> {
         let g = self.shared.phase.lock().unwrap_or_else(|p| p.into_inner());
         let (g, _) = self

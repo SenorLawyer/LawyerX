@@ -242,7 +242,7 @@ impl GifMakerWin {
                     match r {
                         Ok(frames) => {
                             let size = frames.first().map(|b| (b.width(), b.height())).unwrap_or((1, 1));
-                            let textures = frames.iter().enumerate().map(|(i, b)| ctx.load_texture(format!("gif-maker-{v}-{i}"), egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba()), egui::TextureOptions::LINEAR)).collect();
+                            let textures = frames.iter().enumerate().map(|(i, b)| crate::gfx::load_texture(ctx, format!("gif-maker-{v}-{i}"), egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba()), egui::TextureOptions::LINEAR)).collect();
                             self.preview = Some(Preview { frames: textures, size });
                             self.restart();
                         }

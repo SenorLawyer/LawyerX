@@ -39,7 +39,7 @@ mod tests {
         };
         step("baseline (test process)");
         let gfx = Gfx::new().unwrap();
-        step("graphics devices");
+        step(&format!("graphics devices ({})", gfx.devices().iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join(", ")));
         let d = gfx.device(0);
         let mut painter = Painter::new(&d.device, &d.ctx).unwrap();
         step("painter");
@@ -110,5 +110,36 @@ mod tests {
         drop(contexts);
         gfx.release_unused();
         step("all contexts dropped");
+    }
+
+    /// What one warm overlay window's interface context costs, by the side of its glyph atlas
+    /// (gfx::ATLAS_*): the overlay warm-up drawn at 125% on a 2560x1440 monitor.
+    #[test]
+    #[ignore = "measurement, run on demand"]
+    fn overlay_context_memory() {
+        let gfx = Gfx::new().unwrap();
+        let d = gfx.device(0);
+        let mut painter = Painter::new(&d.device, &d.ctx).unwrap();
+        let fonts = theme::Fonts::load();
+        let scale = 1.25;
+        let m = lx_platform::MonitorInfo { id: "M".into(), rect: lx_core::Rect::new(0, 0, 2560, 1440), scale, primary: true, hdr: false, refresh_hz: 60.0 };
+        for atlas in [crate::gfx::ATLAS_UI, crate::gfx::ATLAS_OVERLAY, crate::gfx::ATLAS_EDITOR] {
+            let before = private_mb();
+            let mut kept = Vec::new();
+            for _ in 0..4 {
+                let ctx = egui::Context::default();
+                theme::install(&ctx, &fonts, true);
+                let mut surface = painter.create_offscreen(64, 64).unwrap();
+                let mut input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(2560.0 / scale, 1440.0 / scale))), max_texture_side: Some(atlas), ..Default::default() };
+                input.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(scale);
+                let mut out = ctx.run_ui(input, |ui| crate::overlay::warm_up(ui, &m));
+                let prims = ctx.tessellate(std::mem::take(&mut out.shapes), out.pixels_per_point);
+                painter.paint(&mut surface, [0.0; 4], out.pixels_per_point, &prims, &mut out.textures_delta).unwrap();
+                kept.push((ctx, surface));
+            }
+            eprintln!("overlay context, atlas {atlas:>5}: {:+.2} MB private each", (private_mb() - before) / 4.0);
+            drop(kept);
+            gfx.release_unused();
+        }
     }
 }

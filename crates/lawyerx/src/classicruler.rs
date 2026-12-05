@@ -218,8 +218,8 @@ impl ClassicRulerWin {
         let shot = self.shot.clone();
         if self.texture.is_none() {
             if let Some(s) = &shot {
-                let img = crate::toolui::texture_image(ui.ctx(), s);
-                self.texture = Some(ui.ctx().load_texture("classic-ruler-screen", img, egui::TextureOptions::NEAREST));
+                let img = crate::toolui::texture_image(s);
+                self.texture = Some(crate::gfx::load_texture(ui.ctx(), "classic-ruler-screen", img, egui::TextureOptions::NEAREST));
             }
         }
         if let Some(t) = &self.texture {
@@ -457,7 +457,7 @@ impl ClassicRulerWin {
             let key = Point::new(ptr.x * 4096 + size, ptr.y * 4096 + if self.opts.square_magnifier { 1 } else { 0 });
             if self.magnifier.as_ref().map(|m| m.0) != Some(key) {
                 if let Some(img) = self.magnifier_image(ptr, count, cell, ring, accent) {
-                    self.magnifier = Some((key, ui.ctx().load_texture("classic-ruler-magnifier", img, egui::TextureOptions::NEAREST)));
+                    self.magnifier = Some((key, crate::gfx::load_texture(ui.ctx(), "classic-ruler-magnifier", img, egui::TextureOptions::NEAREST)));
                 }
             }
             if let Some((_, t)) = &self.magnifier {

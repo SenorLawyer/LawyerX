@@ -1113,6 +1113,19 @@ fn ink(dark: bool) -> Ink {
     Ink { accent, halo, label_bg: sx.bg_main, label_border: sx.border, label_text: sx.text }
 }
 
+/// Draws a typical opening frame for `monitor` with no captured image (the pointer's
+/// crosshair, magnifier, colour and position labels, the annotation toolbar), so that the
+/// window's first real frame finds its glyphs, icons and buffers already made.
+pub fn warm_up(ui: &mut egui::Ui, monitor: &MonitorInfo) {
+    let r = monitor.rect;
+    let at = Point::new(r.x + r.w / 2, r.y + r.h / 2);
+    let mut s = Session::new(vec![monitor.clone()], at);
+    s.pixel = Some((at, [128, 128, 128, 255]));
+    s.annot.enabled = true;
+    s.set_opts(RegionOpts { screen_crosshair: true, ..Default::default() }, monitor.scale);
+    draw(ui, &mut s, monitor, None, &mut Effects::default());
+}
+
 /// Draws one monitor's overlay window and feeds its input into the session.
 pub fn draw(ui: &mut egui::Ui, s: &mut Session, monitor: &MonitorInfo, tex: Option<FrameTex>, fx: &mut Effects) {
     let ppp = ui.ctx().pixels_per_point();

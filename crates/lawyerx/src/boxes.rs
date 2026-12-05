@@ -1,5 +1,5 @@
 //! The common dialogs that carry their own data and can be open more than once: MessageBox,
-//! InputBox, OutputBox, ErrorWindow (and the image viewer, colour picker and print windows).
+//! ErrorWindow (and the image viewer, colour picker and print windows).
 //! Each open one is a window keyed by a number; the app draws it, and when it is answered the
 //! answer goes back with what the asker wanted done with it (`Then`).
 //!
@@ -10,22 +10,15 @@ use crate::colorpicker::{ColorPicker, PickerOut, Rgba};
 use crate::editor::Gpu;
 use crate::errorwin::{ErrorAction, ErrorWin};
 use crate::imageviewer::ImageViewer;
-use crate::inputbox::InputBox;
 use crate::msgbox::{self, Buttons, Icon, MsgBox};
-use crate::outputbox::OutputBox;
 use crate::printwin::{PrintOut, PrintPreview, PrintSettings, PrintWin};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// A dialog to show, as asked for by a window or the app.
-// Output and Error are for callers on other branches ({outputbox}, upload errors).
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     Message { text: String, caption: String, buttons: Buttons, icon: Icon },
-    Input { title: String, text: String },
-    Output { title: String, text: String },
-    Error { title: String, message: String, unhandled: bool },
     /// The image viewer on this file, stepping through its folder.
     ViewImage(PathBuf),
     /// The image viewer on this list, starting at the index.
@@ -43,8 +36,6 @@ impl Ask {
 #[allow(clippy::large_enum_variant)]
 pub enum Kind {
     Message(MsgBox),
-    Input(InputBox),
-    Output(OutputBox),
     Error(ErrorWin),
     Viewer(ImageViewer),
     Color(ColorPicker),
@@ -76,10 +67,6 @@ pub enum Then {
     /// TaskHelpers.ConfirmFileDelete: Yes moves this file to the Recycle Bin; the check box is
     /// "Don't remind me again".
     DeleteFile(PathBuf),
-    /// Answer the worker-thread question with this number (custom uploaders' `{inputbox}` and
-    /// `{outputbox}`, which wait for the window; hooked up where those questions are kept).
-    #[allow(dead_code)]
-    Ask(u64),
     /// Write the picked colour to this settings field ("A, R, G, B").
     SetColor(ColorTarget, String),
     /// Application settings > Reset settings...: Yes resets them.
@@ -104,8 +91,6 @@ pub enum ColorTarget {
 pub enum Answer {
     /// A message box button, and whether its check box was ticked.
     Button(msgbox::Answer, bool),
-    /// An input box: the text after OK, `None` after Cancel.
-    Text(Option<String>),
     /// A colour picked for a setting (`None` after Cancel).
     Color(Option<crate::colorpicker::Rgba>),
     /// A window with nothing to answer was closed.
@@ -186,9 +171,6 @@ impl Boxes {
     pub fn ask(&mut self, ask: Ask, then: Then) -> Option<u64> {
         let kind = match ask {
             Ask::Message { text, caption, buttons, icon } => Kind::Message(MsgBox::new(text, caption, buttons, icon)),
-            Ask::Input { title, text } => Kind::Input(InputBox::new(title, Some(&text), None, None)),
-            Ask::Output { title, text } => Kind::Output(OutputBox::new(text, title, false)),
-            Ask::Error { title, message, unhandled } => Kind::Error(ErrorWin::new(title, message, crate::logger::file().map(|f| f.to_string_lossy().into_owned()), None, unhandled)),
             Ask::ViewImage(p) => Kind::Viewer(ImageViewer::file(&p)?),
             Ask::ViewImages(list, at) => Kind::Viewer(ImageViewer::files(&list, at)?),
         };
@@ -205,11 +187,6 @@ impl Boxes {
                 let h = 90.0 + msgbox::FOOTER_H;
                 s(m.caption.clone(), (msgbox::WIDTH, h), (msgbox::WIDTH, h), None, false, false, false)
             }
-            Kind::Input(b) => {
-                let (w, h) = crate::inputbox::SIZE;
-                s(b.window_title(), (w, h), (crate::inputbox::MIN_W, h), Some((crate::inputbox::MAX_W, h)), true, true, false)
-            }
-            Kind::Output(b) => s(b.window_title(), crate::outputbox::SIZE, crate::outputbox::MIN, None, true, false, true),
             Kind::Error(_) => s("LawyerX - Error".into(), crate::errorwin::SIZE, crate::errorwin::MIN, None, true, true, true),
             Kind::Viewer(_) => Spec { fullscreen: true, ..s("LawyerX - Image viewer".into(), (1200.0, 760.0), (200.0, 200.0), None, false, true, true) },
             Kind::Color(c) => s("LawyerX - Color picker".into(), (790.0, c.height()), (760.0, c.height()), None, false, c.selecting, !c.selecting),
@@ -235,13 +212,6 @@ impl Boxes {
         let Some(e) = self.open.get_mut(&id) else { return };
         match &mut e.kind {
             Kind::Message(m) => m.ui(ui, dark),
-            Kind::Input(b) => b.ui(ui, dark),
-            Kind::Output(b) => {
-                b.ui(ui, dark);
-                if let Some(t) = b.copy.take() {
-                    self.out.push(Out::CopyText(t));
-                }
-            }
             Kind::Error(w) => {
                 w.ui(ui, dark);
                 for a in w.actions.drain(..) {
@@ -313,8 +283,6 @@ impl Boxes {
     pub fn finished(&self, id: u64) -> bool {
         self.open.get(&id).is_some_and(|e| match &e.kind {
             Kind::Message(m) => m.result.is_some(),
-            Kind::Input(b) => b.result.is_some(),
-            Kind::Output(b) => b.closed,
             Kind::Error(w) => w.closed,
             Kind::Viewer(v) => v.closed,
             Kind::Color(c) => c.closed,
@@ -348,9 +316,8 @@ impl Boxes {
                     None => Answer::Closed,
                 }
             }
-            Kind::Input(b) => Answer::Text(b.result.flatten()),
             Kind::Color(c) if c.selecting => Answer::Color(c.selected),
-            Kind::Output(_) | Kind::Error(_) | Kind::Viewer(_) | Kind::Color(_) | Kind::Print(_) | Kind::PrintPreview(_) => Answer::Closed,
+            Kind::Error(_) | Kind::Viewer(_) | Kind::Color(_) | Kind::Print(_) | Kind::PrintPreview(_) => Answer::Closed,
         };
         self.out.push(Out::Answered(e.then, answer));
     }
@@ -384,13 +351,5 @@ mod tests {
         assert!(b.close_requested(id2));
         b.closed(id2);
         assert_eq!(b.out, vec![Out::Answered(Then::Nothing, Answer::Button(msgbox::Answer::Ok, false))]);
-    }
-
-    #[test]
-    fn closing_an_input_box_gives_no_text() {
-        let mut b = Boxes::default();
-        let id = b.ask(Ask::Input { title: "Name".into(), text: "a".into() }, Then::Nothing).unwrap();
-        b.closed(id);
-        assert_eq!(b.out, vec![Out::Answered(Then::Nothing, Answer::Text(None))]);
     }
 }

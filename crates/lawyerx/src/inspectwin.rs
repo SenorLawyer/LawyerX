@@ -66,7 +66,7 @@ pub fn list_name(l: &Listed) -> String {
 
 fn texture(ctx: &egui::Context, name: &str, b: &lx_core::Bitmap) -> TextureHandle {
     let img = egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba());
-    ctx.load_texture(name, img, egui::TextureOptions::LINEAR)
+    crate::gfx::load_texture(ctx, name, img, egui::TextureOptions::LINEAR)
 }
 
 /// The window list combo of the Inspect and Borderless windows (InspectWindowListItem): each

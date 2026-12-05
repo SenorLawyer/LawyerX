@@ -552,6 +552,70 @@ fn first_frames() {
     }
 }
 
+/// The first real overlay frame of a fresh window at 125%, after each kind of warm-up: the
+/// cost the first capture after start-up pays on every monitor.
+/// `cargo test -p lawyerx --release overlay_first_frame -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn overlay_first_frame() {
+    let gfx = Gfx::new().unwrap();
+    let d = gfx.device(0);
+    let mut painter = Painter::new(&d.device, &d.ctx).unwrap();
+    let fonts = theme::Fonts::load();
+    let scale = 1.25;
+    let m = MonitorInfo { id: "M".into(), rect: Rect::new(0, 0, 2560, 1440), scale, primary: true, hdr: false, refresh_hz: 165.0 };
+    let desktop = Bitmap::filled(2560, 1440, [0x8A, 0x5A, 0x2E, 255]);
+    let input = |ppp: Option<f32>, events: Vec<egui::Event>| {
+        let mut i = egui::RawInput { screen_rect: Some(ERect::from_min_size(pos2(0.0, 0.0), vec2(2560.0 / scale, 1440.0 / scale))), events, focused: true, ..Default::default() };
+        if let Some(p) = ppp {
+            i.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(p);
+        } else {
+            i.screen_rect = None;
+        }
+        i
+    };
+    for mode in ["none", "text label, default input (before)", "overlay at the window's scale (after)"] {
+        let mut first = Vec::new();
+        let mut second = Vec::new();
+        for _ in 0..8 {
+            let ctx = egui::Context::default();
+            theme::install(&ctx, &fonts, true);
+            let mut surface = painter.create_offscreen(2560, 1440).unwrap();
+            fn run(ctx: &egui::Context, painter: &mut Painter, raw: egui::RawInput, surface: &mut Surface, f: &mut dyn FnMut(&mut egui::Ui, &mut Gpu)) {
+                let mut out = ctx.run_ui(raw, |ui| {
+                    let mut gpu = Gpu { painter: &*painter, surface: &mut *surface };
+                    f(ui, &mut gpu);
+                });
+                let prims = ctx.tessellate(std::mem::take(&mut out.shapes), out.pixels_per_point);
+                painter.paint(surface, [0.0, 0.0, 0.0, 1.0], out.pixels_per_point, &prims, &mut out.textures_delta).unwrap();
+            }
+            match mode {
+                "none" => {}
+                "text label, default input (before)" => run(&ctx, &mut painter, input(None, vec![]), &mut surface, &mut |ui, _| {
+                    let text = "X: Y: W: H: R: G: B: Hex: #0123456789ABCDEF -Press F1 to show hotkeys";
+                    ui.painter().text(pos2(0.0, 0.0), egui::Align2::LEFT_TOP, text, egui::FontId::new(12.0, egui::FontFamily::Name(theme::FAMILY_INFO.into())), egui::Color32::WHITE);
+                }),
+                _ => run(&ctx, &mut painter, input(Some(scale), vec![]), &mut surface, &mut |ui, _| overlay::warm_up(ui, &m)),
+            }
+            let tex = painter.upload_bgra_pair(&mut surface, 2560, 1440, desktop.bgra()).ok().map(|[linear, nearest]| FrameTex { linear, nearest });
+            let mut s = Session::new(vec![m.clone()], Point::new(1200, 700));
+            s.pixel = Some((Point::new(1200, 700), [10, 20, 30, 255]));
+            s.annot.enabled = true;
+            s.set_opts(overlay::RegionOpts::default(), scale);
+            let mut fx = overlay::Effects::default();
+            for (k, times) in [&mut first, &mut second].into_iter().enumerate() {
+                let at = pos2(960.0 + k as f32, 560.0);
+                let t = std::time::Instant::now();
+                run(&ctx, &mut painter, input(Some(scale), vec![egui::Event::PointerMoved(at)]), &mut surface, &mut |ui, _| overlay::draw(ui, &mut s, &m, tex, &mut fx));
+                times.push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        first.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        second.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        println!("warm-up {mode:<40} first overlay frame median {:6.2} ms (max {:6.2}), next {:5.2} ms", first[first.len() / 2], first[first.len() - 1], second[second.len() / 2]);
+    }
+}
+
 /// Drawing one overlay frame at 2560x1440 (frozen screen, dim, magnifier, labels), warm.
 /// `cargo test -p lawyerx --release overlay_frame_cost -- --ignored --nocapture`
 #[test]
@@ -2827,8 +2891,8 @@ fn shots_message_box() {
     let cases = [
         ("message-box-info.png", MsgBox::new("Clipboard does not contain an image.", "LawyerX - Pin to screen", Buttons::Ok, Icon::Information), true),
         ("message-box-delete.png", MsgBox::new("Do you really want to delete this file?", "LawyerX - File delete confirmation", Buttons::YesNo, Icon::None).with_check("Don't remind me again"), true),
-        ("message-box-error-light.png", MsgBox::new(format!("Rename file error:\r\n{}", "The process cannot access the file because it is being used by another process. (os error 32) ".repeat(3)), "LawyerX - Error", Buttons::RetryCancel, Icon::Error), false),
-        ("message-box-warning.png", MsgBox::new("Hotkey registration failed:\n\nCtrl + Print Screen\nAlt + Print Screen\n\nAnother program is using these keys.", "LawyerX - Hotkey registration failed", Buttons::YesNoCancel, Icon::Warning).default_button(1), true),
+        ("message-box-error-light.png", MsgBox::new(format!("Rename file error:\r\n{}", "The process cannot access the file because it is being used by another process. (os error 32) ".repeat(3)), "LawyerX - Error", Buttons::Ok, Icon::Error), false),
+        ("message-box-warning.png", MsgBox::new("Hotkey registration failed:\n\nCtrl + Print Screen\nAlt + Print Screen\n\nAnother program is using these keys.", "LawyerX - Hotkey registration failed", Buttons::YesNoCancel, Icon::Warning), true),
     ];
     for (name, mut m, dark) in cases {
         let Some(mut probe) = Rig::new(480.0, 200.0, dark) else { return };
@@ -2840,27 +2904,6 @@ fn shots_message_box() {
         }
         rig.save(name);
     }
-}
-
-/// ShareX's InputBox and OutputBox.
-#[test]
-#[ignore]
-fn shots_input_output_box() {
-    let (w, h) = crate::inputbox::SIZE;
-    let Some(mut rig) = Rig::new(w, h, true) else { return };
-    let mut b = crate::inputbox::InputBox::new("Subdomain", Some("images"), None, None);
-    for _ in 0..3 {
-        rig.frame(vec![], |ui, _| b.ui(ui, true));
-    }
-    rig.save("input-box.png");
-    let (w, h) = crate::outputbox::SIZE;
-    let Some(mut rig) = Rig::new(w, h, true) else { return };
-    let text = (1..=60).map(|i| format!("{i:>3}  {{\"status\": 200, \"url\": \"https://i.example.com/{i:04}.png\", \"delete\": \"https://example.com/d/{i:04}\"}}")).collect::<Vec<_>>().join("\n");
-    let mut b = crate::outputbox::OutputBox::new(text, "Response", false);
-    for _ in 0..3 {
-        rig.frame(vec![], |ui, _| b.ui(ui, true));
-    }
-    rig.save("output-box.png");
 }
 
 /// ShareX's ErrorWindow for an unexpected error (Continue, Quit) and for upload errors (OK).

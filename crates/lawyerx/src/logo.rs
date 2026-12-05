@@ -11,7 +11,6 @@ pub fn rgba(size: u32) -> Vec<u8> {
 }
 
 /// The mark alone in white, without its tile (ShareX's white tray icon, UseWhiteShareXIcon).
-#[allow(dead_code)]
 pub fn rgba_white(size: u32) -> Vec<u8> {
     mark(size, true)
 }

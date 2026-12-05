@@ -77,8 +77,8 @@ pub struct ClipViewWin {
 const MAX_SIDE: u32 = 4096;
 
 impl ClipViewWin {
-    /// A viewer of these formats instead of the clipboard's (screenshots and tests).
-    #[allow(dead_code)]
+    /// A viewer of these formats instead of the clipboard's (screenshots).
+    #[cfg(test)]
     pub fn with(formats: Vec<(String, ClipValue)>) -> Self {
         let selected = (!formats.is_empty()).then_some(0);
         Self { formats: Some(formats), selected, ..Default::default() }
@@ -215,7 +215,7 @@ impl ClipViewWin {
                         img
                     };
                     let ci = egui::ColorImage::from_rgba_unmultiplied([src.width() as usize, src.height() as usize], &src.to_rgba());
-                    self.texture = Some((i, ui.ctx().load_texture("clip-viewer-image", ci, egui::TextureOptions::LINEAR)));
+                    self.texture = Some((i, crate::gfx::load_texture(ui.ctx(), "clip-viewer-image", ci, egui::TextureOptions::LINEAR)));
                 }
                 let r = fit(body, img.width(), img.height());
                 let clip = ui.painter().with_clip_rect(body);

@@ -168,7 +168,7 @@ impl Renderer {
 }
 
 fn texture(ctx: &egui::Context, name: &str, b: &Bitmap) -> egui::TextureHandle {
-    ctx.load_texture(name, egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba()), egui::TextureOptions::LINEAR)
+    crate::gfx::load_texture(ctx, name, egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba()), egui::TextureOptions::LINEAR)
 }
 
 fn shrink(b: &Bitmap, max: u32) -> Bitmap {

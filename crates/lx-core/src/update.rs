@@ -190,6 +190,7 @@ pub fn expected_hash(sums: &str, file: &str) -> Option<String> {
 fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .proxy(crate::net::proxy())
+        .tls_config(crate::net::tls())
         .timeout_global(Some(timeout))
         .user_agent(concat!("LawyerX/", env!("CARGO_PKG_VERSION")))
         .build()

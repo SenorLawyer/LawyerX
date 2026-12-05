@@ -184,9 +184,6 @@ pub enum Job {
     Load { id: i64, purpose: LoadPurpose },
     /// Removes these items; one reply for all of them.
     Delete { ids: Vec<i64> },
-    /// Empty the history (the History window's port will offer it).
-    #[allow(dead_code)]
-    Clear,
     SetText { id: i64, text: String },
     /// Read the text of an image for a window (`tag` says which one asked).
     Recognize { tag: u64, bitmap: Arc<Bitmap> },
@@ -662,15 +659,6 @@ impl Services {
                                 Ok(c)
                             });
                             reply(Reply::Restored { path, result });
-                            reply(Reply::Changed);
-                        }
-                        Job::Clear => {
-                            if let Some(h) = history.as_ref() {
-                                // Removes the records, not the image files.
-                                if let Ok(removed) = h.prune(0) {
-                                    log::info!("history cleared: {} entries removed", removed.len());
-                                }
-                            }
                             reply(Reply::Changed);
                         }
                     }

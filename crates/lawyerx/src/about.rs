@@ -232,7 +232,7 @@ fn logo(ctx: &egui::Context, size_pt: f32) -> TextureHandle {
         return t;
     }
     let img = egui::ColorImage::from_rgba_unmultiplied([px as usize, px as usize], &crate::logo::rgba(px));
-    let t = ctx.load_texture("about-logo", img, egui::TextureOptions::LINEAR);
+    let t = crate::gfx::load_texture(ctx, "about-logo", img, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, t.clone()));
     t
 }

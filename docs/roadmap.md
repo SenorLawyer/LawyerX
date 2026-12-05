@@ -57,9 +57,14 @@ Updated 2026-12-03.
 - The toast closes without ShareX's fade (window transparency does not mix with the flip-model
   swap chain).
 - `windows` crate is 0.61; current is 0.101.
-- The region overlay reaches the first monitor in 10 ms but all three in 44 ms (benchmarks.md):
-  why the other two lag by about 30 ms is not yet known. Closing that gap would bring the hotkey
-  p95 under its 50 ms target on three monitors.
-- Idle memory has grown to 68 MB private (target 40 MB).
+- The region overlay reaches the first monitor in 10 ms but all three in 44 ms (benchmarks.md).
+  Most of the gap was showing each window through winit (5-12 ms each, the next monitor waiting);
+  overlay windows are now shown directly (2026-12-05: both of two monitors 18-20 -> 12-13 ms). Still
+  to be measured on three monitors.
+- On a 60 Hz RTX 2060 SUPER, every overlay frame after the first blocks in `Present` for 11-17 ms
+  despite sync interval 0 (two-buffer flip chain). Not seen on an RTX 5070.
+- Idle memory is 60 MB private (target 40 MB), 49 MB of it the graphics driver's device on an
+  RTX 5070 (benchmarks.md, 2026-12-05). Below that needs the device made on the first capture, which
+  would slow that capture.
 - Ellipse and Freehand region shapes (Customize toolbar can show them; they are greyed).
 - No head-to-head benchmark against ShareX has been run yet.

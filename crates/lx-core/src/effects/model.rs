@@ -30,10 +30,6 @@ impl Color {
         [self.b, self.g, self.r, self.a]
     }
 
-    pub fn same_argb(&self, o: &Color) -> bool {
-        (self.a, self.r, self.g, self.b) == (o.a, o.r, o.g, o.b)
-    }
-
     /// `#RRGGBB`, or `#AARRGGBB` when not opaque (the options panel's colour button).
     pub fn hex(&self) -> String {
         if self.a == 255 {

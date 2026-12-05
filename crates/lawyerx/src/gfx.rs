@@ -562,3 +562,28 @@ impl Surface {
     }
 
 }
+
+/// The largest texture side the renderer takes (Direct3D 11): images up to this are shown whole.
+pub const MAX_TEXTURE_SIDE: usize = 16384;
+
+/// egui makes each window's glyph atlas as wide as the `max_texture_side` it is given, and lets it
+/// grow as tall (epaint `GlyphAtlas::new`), doubling its height as glyphs are added. At 16384 wide
+/// even a few glyphs took 2-16 MB per window (on the CPU, and again on the GPU); 2048 by 2048
+/// holds thousands of interface-size glyphs. Measured (`bench/idle.ps1`): main window open, 87.7 ->
+/// 63.8 MB private.
+pub const ATLAS_UI: usize = 2048;
+
+/// The region overlay draws annotation text at the sizes chosen for it, so it has more room.
+pub const ATLAS_OVERLAY: usize = 4096;
+
+/// The editor draws text at any size times the zoom: the atlas it has always had.
+pub const ATLAS_EDITOR: usize = MAX_TEXTURE_SIDE;
+
+/// `Context::load_texture` without its debug-build check against the window's `max_texture_side`,
+/// which here sizes only the glyph atlas (see `ATLAS_UI`); an image may be as large as
+/// `MAX_TEXTURE_SIDE`, as it always could in release builds.
+pub fn load_texture(ctx: &egui::Context, name: impl Into<String>, image: impl Into<egui::ImageData>, options: egui::TextureOptions) -> egui::TextureHandle {
+    let manager = ctx.tex_manager();
+    let id = manager.write().alloc(name.into(), image.into(), options);
+    egui::TextureHandle::new(manager, id)
+}

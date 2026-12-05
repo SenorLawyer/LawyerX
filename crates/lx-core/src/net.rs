@@ -12,6 +12,15 @@ pub fn set_proxy(url: Option<String>) {
     }
 }
 
+/// For an agent's configuration: on Windows, its own TLS and certificate store (as ShareX, through
+/// .NET); elsewhere rustls with the Mozilla roots.
+pub fn tls() -> ureq::tls::TlsConfig {
+    let b = ureq::tls::TlsConfig::builder();
+    #[cfg(windows)]
+    let b = b.provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier);
+    b.build()
+}
+
 /// For an agent's configuration: the proxy, or none (not even one from the environment).
 pub fn proxy() -> Option<ureq::Proxy> {
     let url = PROXY.read().ok()?.clone()?;

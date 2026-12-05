@@ -42,9 +42,6 @@ pub struct Report {
     pub text: String,
     pub monitors: Vec<LayoutMonitor>,
     pub cursor: Option<Point>,
-    /// DisplayDiagnosticsResult.Findings (also in the text).
-    #[allow(dead_code)]
-    pub findings: Vec<String>,
 }
 
 const LABEL_W: usize = 30;
@@ -379,7 +376,6 @@ pub fn build(info: &Info, extra: &Extra) -> Report {
         text,
         monitors: mons.iter().map(|(n, m)| LayoutMonitor { number: *n, primary: m.primary, bounds: m.bounds, work: m.work, scale: scale_of(m) }).collect(),
         cursor: info.cursor,
-        findings,
     }
 }
 
@@ -661,14 +657,14 @@ pub(crate) mod tests {
         info.monitors[1].work = Rect::new(0, 30, 2560, 1410);
         info.dpi_awareness = "System aware".into();
         let r = build(&info, &extra);
-        assert!(r.findings.iter().any(|f| f.starts_with("The taskbar is on the left edge.")));
-        assert!(r.findings.iter().any(|f| f.starts_with("Something other than the taskbar reserves 30 px at the top of monitor 1")));
-        assert!(r.findings.iter().any(|f| f.starts_with("LawyerX is not running per-monitor v2")));
+        assert!(r.text.contains("The taskbar is on the left edge."));
+        assert!(r.text.contains("Something other than the taskbar reserves 30 px at the top of monitor 1"));
+        assert!(r.text.contains("LawyerX is not running per-monitor v2"));
         let (mut info, extra) = sample();
         info.monitors.truncate(1);
         let r = build(&info, &extra);
         assert!(r.text.contains("Arrangement\r\n  Single monitor."));
-        assert!(r.findings.iter().any(|f| f.contains("sees 2 screens but Windows lists 1")));
+        assert!(r.text.contains("sees 2 screens but Windows lists 1"));
     }
 
     #[test]

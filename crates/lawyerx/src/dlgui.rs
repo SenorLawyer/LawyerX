@@ -110,25 +110,7 @@ pub fn header(ui: &egui::Ui, sx: &Sx, top: Rect, icon: &str, heading: &str, desc
     band
 }
 
-/// A single-line text box filling `rect` (CS:520-529: control fill, 1 px border, accent border
-/// while focused, padding 8,6). Returns the edit's output.
-pub fn text_box(ui: &mut egui::Ui, sx: &Sx, rect: Rect, id: Id, value: &mut String) -> egui::text_edit::TextEditOutput {
-    let focused = ui.memory(|m| m.focused()) == Some(id);
-    ui.painter().rect_filled(rect, CornerRadius::same(4), sx.control);
-    ui.painter().rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, if focused { sx.accent_border } else { sx.border }), StrokeKind::Inside);
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-    egui::TextEdit::singleline(value)
-        .id(id)
-        .font(theme::ui(sx::FONT))
-        .text_color(sx.text)
-        .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 6)))
-        .align(Align2::LEFT_CENTER)
-        .desired_width(rect.width())
-        .min_size(rect.size())
-        .show(&mut child)
-}
-
-/// A read-only, scrolling, unwrapped monospace box (OutputBox, ErrorWindow): `pad` inside a
+/// A read-only, scrolling, unwrapped monospace box (ErrorWindow): `pad` inside a
 /// 1 px border on the control fill. The caret can be put at the end on the first frame.
 #[allow(clippy::too_many_arguments)]
 pub fn mono_box(ui: &mut egui::Ui, sx: &Sx, rect: Rect, id: Id, text: &str, pad: (i8, i8), caret_end: bool, focus: bool) {

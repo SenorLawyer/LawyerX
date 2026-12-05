@@ -233,10 +233,6 @@ fn seg_dist(p: Pt, a: Pt, b: Pt) -> f32 {
 
 /// Radius of a step marker (NumberAnnotation): at least 12 and 0.7 x the font size, and
 /// big enough for its label, measured at 0.6 x the font size (`label` = its width and height).
-pub fn step_radius(size: f32) -> f32 {
-    step_radius_for(size, (0.0, 0.0))
-}
-
 pub fn step_radius_for(size: f32, label: (f32, f32)) -> f32 {
     (12.0f32).max(0.7 * size).max(label.0.max(label.1) / 2.0 + (6.0f32).max(0.35 * size))
 }
@@ -796,6 +792,7 @@ impl Item {
 
 /// Outline of an arrow as a closed polygon: a shaft that widens slightly towards a
 /// solid head. One polygon reads better than a line with a triangle stuck on it.
+#[cfg(test)]
 pub fn arrow_polygon(from: Pt, to: Pt, width: f32) -> Vec<Pt> {
     let (dx, dy) = (to.x - from.x, to.y - from.y);
     let len = (dx * dx + dy * dy).sqrt();

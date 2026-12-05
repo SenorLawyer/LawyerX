@@ -172,7 +172,7 @@ impl StartScreen {
         let logo = self.logo.get_or_insert_with(|| {
             let px = 144;
             let img = egui::ColorImage::from_rgba_unmultiplied([px as usize, px as usize], &crate::logo::rgba(px));
-            ui.ctx().load_texture("start-screen-logo", img, egui::TextureOptions::LINEAR)
+            crate::gfx::load_texture(ui.ctx(), "start-screen-logo", img, egui::TextureOptions::LINEAR)
         });
         p.image(logo.id(), ERect::from_center_size(pos2(full.center().x, y + 36.0), vec2(72.0, 72.0)), ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         y += 72.0 + 16.0;

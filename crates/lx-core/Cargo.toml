@@ -18,7 +18,6 @@ gif = "0.14"
 color_quant = "1.1"
 regex-lite = "0.1"
 rusqlite = { version = "0.43", features = ["bundled"] }
-ureq = { version = "3", default-features = false, features = ["rustls"] }
 rqrr = "0.11.0"
 qrcode = { version = "0.15.0", default-features = false }
 jpeg-encoder = { version = "0.7.1", features = ["simd"] }
@@ -27,3 +26,10 @@ tiny-skia = { version = "0.12", default-features = false, features = ["std", "si
 skrifa = "0.49"
 libwebp-sys = "0.14.5"
 
+# Web requests: on Windows through its own TLS (schannel) and certificate store, which is what
+# the system trusts and saves 1.2 MB of bundled TLS and roots; elsewhere rustls.
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+
+[target.'cfg(not(windows))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["rustls"] }

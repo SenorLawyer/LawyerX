@@ -93,12 +93,9 @@ pub const RADIUS: u8 = 3;
 pub const RADIUS_LG: u8 = 5;
 
 pub const FAMILY_SEMIBOLD: &str = "lx-semibold";
-pub const FAMILY_INFO: &str = "lx-info";
 
 /// Verdana, for region-capture measurements (as ShareX).
-pub fn info(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(FAMILY_INFO.into()))
-}
+pub const FAMILY_INFO: &str = "lx-info";
 
 pub fn ui(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)

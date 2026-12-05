@@ -16,6 +16,7 @@ path = "src/bin/lx.rs"
 
 [build-dependencies]
 embed-resource = "3"
+miniz_oxide = "0.8"
 
 [features]
 default = ["record"]
@@ -37,6 +38,7 @@ resvg = { version = "0.50", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 jiff = "1.1.0"
+miniz_oxide = "0.8"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.61"

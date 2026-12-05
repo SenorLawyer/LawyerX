@@ -254,9 +254,6 @@ enum Nav {
     Run(Cmd),
     Url(&'static str),
     Menu(NavMenu),
-    /// A ShareX entry LawyerX does not have yet: shown, greyed out (none left today).
-    #[allow(dead_code)]
-    NotYet,
 }
 
 #[derive(Clone, Copy)]
@@ -346,7 +343,7 @@ fn logo_texture(ctx: &egui::Context, size_pt: f32) -> Option<egui::TextureHandle
     }
     let rgba = crate::logo::rgba(px);
     let img = egui::ColorImage::from_rgba_unmultiplied([px as usize, px as usize], &rgba);
-    let t = ctx.load_texture("lx-logo", img, egui::TextureOptions::LINEAR);
+    let t = crate::gfx::load_texture(ctx, "lx-logo", img, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, t.clone()));
     Some(t)
 }
@@ -634,13 +631,12 @@ impl MainWin {
                 y += 5.0;
             }
             let row = ERect::from_min_size(pos2(x0, y), vec2(w, sx::nav_button_h()));
-            let enabled = !matches!(item.does, Nav::NotYet);
-            let resp = ui.interact(row, Id::NULL.with(("nav", i)), if enabled { Sense::click() } else { Sense::hover() });
+            let resp = ui.interact(row, Id::NULL.with(("nav", i)), Sense::click());
             let open = self.open_item == Some(i);
-            if enabled && (resp.hovered() || open) {
+            if resp.hovered() || open {
                 ui.painter().rect_filled(row, CornerRadius::same(4), sx.control_hover);
             }
-            let (icon_c, text_c) = if enabled { (sx.accent_icon, sx.text) } else { (sx.accent_icon.gamma_multiply(0.4), sx.text.gamma_multiply(0.45)) };
+            let (icon_c, text_c) = (sx.accent_icon, sx.text);
             // Grid "20,*,Auto": 16 px accent icon, label 7 px after, chevron for menus.
             let icon_cell = ERect::from_min_size(pos2(row.min.x + sx::nav_pad_x(), row.min.y), vec2(20.0, sx::nav_button_h()));
             icons::modern(ui.painter(), item.sx_icon, icon_cell, 16.0, icon_c);
@@ -649,9 +645,7 @@ impl MainWin {
                 let chevron = ERect::from_min_size(pos2(row.max.x - sx::nav_pad_x() - 14.0, row.min.y), vec2(14.0, sx::nav_button_h()));
                 icons::modern(ui.painter(), "chevron-right", chevron, 14.0, sx.accent_icon.gamma_multiply(0.7));
             }
-            if !enabled {
-                resp.on_hover_text("Not in LawyerX yet");
-            } else if resp.clicked() {
+            if resp.clicked() {
                 match item.does {
                     Nav::Run(cmd) => self.requests.push(Request::Cmd(cmd)),
                     Nav::Url(url) => self.requests.push(Request::OpenPath(url.into())),
@@ -679,7 +673,6 @@ impl MainWin {
                         self.menu = Some((Popup::new(Id::NULL.with("side-menu"), pos2(row.max.x + 1.0, row.min.y), entries), MenuKind::Commands(b)));
                         self.open_item = Some(i);
                     }
-                    Nav::NotYet => {}
                 }
             }
             y += sx::nav_button_h();

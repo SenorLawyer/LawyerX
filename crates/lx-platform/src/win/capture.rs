@@ -1030,6 +1030,48 @@ mod bench {
         stats("first real frame, compositor nudged", nudged);
     }
 
+    /// Every monitor's first frame, the way the hotkey path takes it (`CaptureJob::start`,
+    /// then polling), counting GDI fallbacks instead of leaving them out. Run with the desktop
+    /// still: that is when duplication has nothing new to hand over. Invisible; no input.
+    /// `cargo test -p lx-platform --release all_monitors_first_frame -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn all_monitors_first_frame() {
+        super::super::init_process();
+        let mut gfx = Gfx::new().expect("graphics device");
+        gfx.refresh_outputs().unwrap();
+        let n = gfx.outputs().len();
+        let mut first = Vec::new();
+        let mut all = Vec::new();
+        let mut gdi = 0;
+        let mut pixel = Vec::new();
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(150));
+            let t = Instant::now();
+            let mut job = CaptureJob::start(&mut gfx);
+            let mut times = Vec::new();
+            while job.pending() {
+                for (_, f) in job.poll(&gfx) {
+                    times.push(t.elapsed().as_secs_f64() * 1000.0);
+                    if f.source != Source::DesktopDuplication {
+                        gdi += 1;
+                    }
+                    // The overlay's first frame reads the colour under the pointer like this,
+                    // before the frame is staged for reading.
+                    let tp = Instant::now();
+                    let _ = f.read(&gfx, Rect::new(10, 10, 1, 1));
+                    pixel.push(tp.elapsed().as_secs_f64() * 1000.0);
+                }
+            }
+            first.push(times.iter().cloned().fold(f64::MAX, f64::min));
+            all.push(times.iter().cloned().fold(0.0, f64::max));
+        }
+        println!("{n} monitor(s); {gdi} of {} frames fell back to GDI", 20 * n);
+        stats("first monitor's frame", first);
+        stats("every monitor's frame", all);
+        stats("1x1 colour read of an unstaged frame", pixel);
+    }
+
     /// Other work on the hotkey path before the overlay shows.
     /// `cargo test -p lx-platform --release hotkey_path -- --ignored --nocapture`
     #[test]
