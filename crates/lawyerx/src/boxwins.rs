@@ -333,6 +333,10 @@ impl App {
     }
 
     fn box_answered(&mut self, then: Then, answer: Answer) {
+        if let Then::Prompt(key) = then {
+            self.boxes.answer_prompt(key, &answer);
+            return;
+        }
         if let (Then::SetColor(target, path), Answer::Color(Some(c))) = (&then, &answer) {
             // A .NET Color as ShareX writes it: "A, R, G, B", or its name when see-through black.
             let text = if path.ends_with("AccentColorHex") {

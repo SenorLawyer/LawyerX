@@ -5,12 +5,12 @@ Ported/Yes, and LawyerX at least five times as fast as ShareX on the timed actio
 
 ## Summary
 
-- Windows: 79 of 89 ported, 2 more exist in the old look
+- Windows: 81 of 89 ported, 2 more exist in the old look
 - Hotkey tasks: 80 of 85
 - After capture tasks: 20 of 23
 - After upload tasks: 3 of 6
 
-## Windows (79 of 89 ported)
+## Windows (81 of 89 ported)
 
 | Window | ShareX project | LawyerX |
 |---|---|---|
@@ -19,8 +19,8 @@ Ported/Yes, and LawyerX at least five times as fast as ShareX on the timed actio
 | ColorPickerWindow | ShareX.HelpersLib | Ported |
 | ErrorWindow | ShareX.HelpersLib | Ported |
 | ImageViewerWindow | ShareX.HelpersLib | Ported |
-| InputBoxWindow | ShareX.HelpersLib | Missing |
-| OutputBoxWindow | ShareX.HelpersLib | Missing |
+| InputBoxWindow | ShareX.HelpersLib | Ported |
+| OutputBoxWindow | ShareX.HelpersLib | Ported |
 | PrintWindow | ShareX.HelpersLib | Ported |
 | DownloaderWindow | ShareX.HelpersLib | Not needed |
 | UpdateMessageWindow | ShareX.HelpersLib | Not needed |

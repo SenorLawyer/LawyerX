@@ -660,7 +660,7 @@ impl App {
             let mp4 = active.path.clone();
             self.finishing.retain(|t| !t.is_finished());
             if let Ok(t) = std::thread::Builder::new().name("lx-record-finish".into()).spawn(move || {
-                let result = finish(recorder, mp4, gif, &settings, gif_fps, &gif_dir);
+                let result = finish(recorder, mp4, gif, &settings, gif_fps, &gif_dir).map_err(Into::into);
                 let _ = proxy.send_event(UserEvent::Recorded(Box::new(capture), result));
             }) {
                 self.finishing.push(t);
@@ -673,11 +673,11 @@ impl App {
     }
 
     fn recording_failed(&mut self, capture: Capture, message: String) {
-        let _ = self.proxy.send_event(UserEvent::Recorded(Box::new(capture), Err(message)));
+        let _ = self.proxy.send_event(UserEvent::Recorded(Box::new(capture), Err(message.into())));
     }
 
     /// The event loop's side of a finished recording.
-    pub(super) fn recorded(&mut self, el: &ActiveEventLoop, capture: Capture, result: Result<Recorded, String>) {
+    pub(super) fn recorded(&mut self, el: &ActiveEventLoop, capture: Capture, result: Result<Recorded, crate::ffrecord::Failure>) {
         self.capture_seq += 1;
         match result {
             Ok(rec) => {
@@ -712,12 +712,22 @@ impl App {
                     t.video = Some((rec.path, rec.duration, rec.gif));
                 });
             }
-            Err(message) => {
-                log::error!("recording failed: {message}");
+            Err(failure) => {
                 self.pending_upload = false;
                 let _ = (capture, el);
-                // ScreenRecordManager.cs:401: a message box.
-                self.boxes.ask(crate::boxes::Ask::message(message, "LawyerX", crate::msgbox::Icon::Error), crate::boxes::Then::Nothing);
+                let ask = match failure {
+                    // ScreenRecordManager.cs:401: a message box.
+                    crate::ffrecord::Failure::Message(message) => {
+                        log::error!("recording failed: {message}");
+                        crate::boxes::Ask::message(message, "LawyerX", crate::msgbox::Icon::Error)
+                    }
+                    // FFmpegCLIManager.cs:98-101: ffmpeg's output, scrolled to the end.
+                    crate::ffrecord::Failure::FFmpeg(output) => {
+                        log::error!("recording failed: {}", crate::ffmpeg::last_line(&output).unwrap_or_default());
+                        crate::boxes::Ask::Output { title: "FFmpeg error".into(), text: output, scroll_to_end: true }
+                    }
+                };
+                self.boxes.ask(ask, crate::boxes::Then::Nothing);
             }
         }
     }

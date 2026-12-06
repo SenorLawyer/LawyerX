@@ -20,8 +20,20 @@ use std::borrow::Cow;
 use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Asks the user to pick one of these values ({select:} in a custom uploader).
-pub type Select<'a> = &'a (dyn Fn(&[String]) -> Option<String> + Send + Sync);
+/// A question a custom uploader asks while it runs; ShareX shows a window and waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Question<'q> {
+    /// `{select:a|b}`: pick one of these (CustomUploaderFunctionSelect).
+    Select(&'q [String]),
+    /// `{inputbox:title|default}`: type a text (CustomUploaderFunctionInputBox).
+    Input { title: &'q str, text: &'q str },
+    /// `{outputbox:title|text}`: read this until the window is closed
+    /// (CustomUploaderFunctionOutputBox).
+    Output { title: &'q str, text: &'q str },
+}
+
+/// Answers a custom uploader's questions. `None` when nobody can be asked.
+pub type Ask<'a> = &'a (dyn Fn(Question<'_>) -> Option<String> + Send + Sync);
 
 /// Responses larger than this are refused: a link never needs more, and an uploader pointed
 /// at the wrong endpoint must not be able to fill memory.
@@ -190,8 +202,9 @@ pub struct File<'a> {
     pub bytes: &'a [u8],
 }
 
-/// Picks one of the options of `{select:a|b}` (ShareX asks in a window); `None` takes the first.
-pub type Chooser = std::sync::Arc<dyn Fn(&[String]) -> Option<String> + Send + Sync>;
+/// Answers `{select}`, `{inputbox}` and `{outputbox}` (ShareX asks in a window). `None` when
+/// nobody can be asked: the first option, the default text, nothing shown.
+pub type Chooser = std::sync::Arc<dyn Fn(Question<'_>) -> Option<String> + Send + Sync>;
 
 /// Things the engine cannot know by itself, because lx-core makes no OS calls.
 #[derive(Clone)]
@@ -202,8 +215,9 @@ pub struct UploadOptions {
     /// are read as UTF-8.
     pub input: Option<String>,
     pub max_response_bytes: u64,
-    /// Answers `{select:...}`. Without one the first option is used.
-    pub select: Option<Chooser>,
+    /// Answers `{select}`, `{inputbox}` and `{outputbox}`. Without one: the first option, the
+    /// default text, nothing shown.
+    pub ask: Option<Chooser>,
 }
 
 impl fmt::Debug for UploadOptions {
@@ -212,7 +226,7 @@ impl fmt::Debug for UploadOptions {
             .field("utc_offset_seconds", &self.utc_offset_seconds)
             .field("input", &self.input)
             .field("max_response_bytes", &self.max_response_bytes)
-            .field("select", &self.select.is_some())
+            .field("ask", &self.ask.is_some())
             .finish()
     }
 }
@@ -223,7 +237,7 @@ impl Default for UploadOptions {
             utc_offset_seconds: 0,
             input: None,
             max_response_bytes: MAX_RESPONSE_BYTES,
-            select: None,
+            ask: None,
         }
     }
 }
@@ -320,6 +334,8 @@ impl Parser<'_> {
             .iter()
             .collect::<String>()
             .to_ascii_lowercase();
+        // CustomUploaderFunctionInputBox.Aliases.
+        let name = if name == "prompt" { "inputbox".to_string() } else { name };
         if j >= self.c.len() || !FUNCTIONS.contains(&name.as_str()) {
             return None;
         }
@@ -469,7 +485,7 @@ struct Ctx<'a> {
     now: Option<Civil>,
     rng: Rng,
     json: Option<Result<serde_json::Value, String>>,
-    select: Option<Select<'a>>,
+    ask: Option<Ask<'a>>,
 }
 
 fn template_error(m: impl Into<String>) -> UploadError {
@@ -485,7 +501,7 @@ impl<'a> Ctx<'a> {
             now: None,
             rng: Rng::new(),
             json: None,
-            select: None,
+            ask: None,
         }
     }
 
@@ -547,15 +563,33 @@ impl<'a> Ctx<'a> {
                 }
             }
             // ShareX asks in a window (CustomUploaderFunctionSelect: the non-empty options).
-            // Without one, the first choice. The input and output boxes are not asked: the
-            // default text and the shown text are the closest non-interactive meaning.
+            // With nobody to ask, the first choice.
             "select" => {
                 let options: Vec<String> = a.iter().filter(|o| !o.is_empty()).cloned().collect();
                 let first = options.first().cloned().ok_or_else(|| template_error("{select} needs options"))?;
-                Ok(self.select.and_then(|f| f(&options)).unwrap_or(first))
+                Ok(self.ask.and_then(|f| f(Question::Select(&options))).unwrap_or(first))
             }
-            "inputbox" => Ok(a.get(1).cloned().unwrap_or_default()),
-            "outputbox" => Ok(a.last().cloned().unwrap_or_default()),
+            // The text typed, nothing after Cancel; with nobody to ask, the default text.
+            "inputbox" => {
+                let title = a.first().map(String::as_str).unwrap_or("Input");
+                let text = a.get(1).map(String::as_str).unwrap_or("");
+                Ok(match self.ask {
+                    Some(f) => f(Question::Input { title, text }).unwrap_or_else(|| text.to_string()),
+                    None => text.to_string(),
+                })
+            }
+            // Shows the text (when there is any) and waits; it adds nothing to the result.
+            "outputbox" => {
+                let (title, text) = match a {
+                    [text] => ("", text.as_str()),
+                    [title, text, ..] => (title.as_str(), text.as_str()),
+                    [] => return Err(template_error("{outputbox} needs a text")),
+                };
+                if let (Some(f), false) = (self.ask, text.is_empty()) {
+                    f(Question::Output { title: if title.is_empty() { "Output" } else { title }, text });
+                }
+                Ok(String::new())
+            }
             // Base64 takes one argument; a `|` in it was a separator only to the parser.
             "base64" => Ok(base64(a.join("|").as_bytes())),
             "response" => Ok(self.response("response")?.body.clone()),
@@ -1086,7 +1120,7 @@ pub fn upload_with(
     ctx.file_name = Some(file.name);
     ctx.input = Some(input);
     ctx.now = Some(Civil::now(options.utc_offset_seconds));
-    ctx.select = options.select.as_deref();
+    ctx.ask = options.ask.as_deref();
     let built = build_request(dest, file, &mut ctx)?;
 
     let mut builder = ureq::http::Request::builder()
@@ -1145,12 +1179,12 @@ pub fn upload_with(
         body: String::from_utf8_lossy(&bytes).into_owned(),
         url: final_url,
     };
-    finish_with(dest, file, view, options.select.as_deref())
+    finish_with(dest, file, view, options.ask.as_deref())
 }
 
-fn finish_with(dest: &Destination, file: &File, view: ResponseView, select: Option<Select<'_>>) -> Result<Uploaded, UploadError> {
+fn finish_with(dest: &Destination, file: &File, view: ResponseView, ask: Option<Ask<'_>>) -> Result<Uploaded, UploadError> {
     let mut ctx = Ctx::new();
-    ctx.select = select;
+    ctx.ask = ask;
     ctx.file_name = Some(file.name);
     ctx.response = Some(&view);
 
@@ -1489,16 +1523,6 @@ fn scan_template(field: &str, template: &str, warnings: &mut Vec<String>) {
                 continue;
             };
             let note = match name.as_str() {
-                "select" => Some(format!(
-                    "{field}: {{select}} needs a chooser window; the first option is always used"
-                )),
-                "inputbox" => Some(format!(
-                    "{field}: {{inputbox}} asks for text at upload time; its default text (or \
-                     nothing) is used"
-                )),
-                "outputbox" => Some(format!(
-                    "{field}: {{outputbox}} shows a window; only its text is used"
-                )),
                 "xml" => Some(format!(
                     "{field}: {{xml}} (XPath) is not supported; this field will fail"
                 )),
@@ -2252,7 +2276,7 @@ mod tests {
             e(r"\{json:data.n\} \| \\ {nope} {json:data.n"),
             r"{json:data.n} | \ {nope} {json:data.n"
         );
-        assert_eq!(e("{outputbox:Result|{json:data.n}}"), "5");
+        assert_eq!(e("{outputbox:Result|{json:data.n}}"), "", "shown, not added (it returns null)");
         assert_eq!(e("{random:only}"), "only");
         assert_eq!(e("{base64:hi}"), "aGk=");
         assert_eq!(e(""), "");
@@ -2534,9 +2558,8 @@ mod tests {
         assert_eq!(d.url, "https://{inputbox:Subdomain|i}.example.com/up");
         assert_eq!(d.arguments[1], ("n".to_string(), "3".to_string()));
         let all = w.join("\n");
+        assert!(!all.contains("{inputbox}") && !all.contains("{select}"), "asked in their windows: {all}");
         for needle in [
-            "{inputbox}",
-            "{select}",
             "Arguments.o",
             "{xml}",
             "look-around",
@@ -2552,14 +2575,42 @@ mod tests {
     }
 
     #[test]
-    fn inputbox_uses_default_text_at_upload() {
+    fn inputbox_uses_default_text_with_nobody_to_ask() {
         let mut ctx = Ctx::new();
         assert_eq!(
-            ctx.eval_str("https://{inputbox:Subdomain|i}.x.com/{inputbox}", false)
+            ctx.eval_str("https://{inputbox:Subdomain|i}.x.com/{inputbox}{prompt:A|b}", false)
                 .unwrap(),
-            "https://i.x.com/"
+            "https://i.x.com/b"
         );
         assert!(ctx.eval_str("{response}", false).is_err());
+    }
+
+    #[test]
+    fn input_and_output_boxes_ask_and_wait() {
+        let seen = std::sync::Mutex::new(Vec::new());
+        let ask = |q: Question<'_>| -> Option<String> {
+            seen.lock().unwrap().push(format!("{q:?}"));
+            match q {
+                Question::Input { title: "Cancel", .. } => Some(String::new()),
+                Question::Input { .. } => Some("typed".into()),
+                _ => None,
+            }
+        };
+        let mut ctx = Ctx::new();
+        ctx.ask = Some(&ask);
+        let got = ctx.eval_str("{inputbox}/{prompt:Sub|d}/{inputbox:Cancel|x}/{outputbox:Done|ok}{outputbox:shown}{outputbox:T|}", false).unwrap();
+        assert_eq!(got, "typed/typed//", "Cancel gives nothing, as ShareX's null");
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                r#"Input { title: "Input", text: "" }"#,
+                r#"Input { title: "Sub", text: "d" }"#,
+                r#"Input { title: "Cancel", text: "x" }"#,
+                r#"Output { title: "Done", text: "ok" }"#,
+                r#"Output { title: "Output", text: "shown" }"#,
+            ],
+            "an empty output is not shown"
+        );
     }
 
     #[test]
@@ -2587,11 +2638,13 @@ mod tests {
         let file = File { name: "x.txt", mime: "text/plain", bytes: b"x" };
         let mut ctx = Ctx::new();
         let seen = std::sync::Mutex::new(Vec::new());
-        let chooser = |o: &[String]| -> Option<String> {
-            seen.lock().unwrap().extend(o.iter().cloned());
+        let chooser = |q: Question<'_>| -> Option<String> {
+            if let Question::Select(o) = q {
+                seen.lock().unwrap().extend(o.iter().cloned());
+            }
             Some("b".into())
         };
-        ctx.select = Some(&chooser);
+        ctx.ask = Some(&chooser);
         assert_eq!(ctx.eval_str(&dest.url, false).unwrap(), "http://127.0.0.1:9/b");
         assert_eq!(*seen.lock().unwrap(), vec!["a".to_string(), "b".to_string()]);
         let mut plain = Ctx::new();

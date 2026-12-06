@@ -21,6 +21,11 @@ impl App {
     }
 
     pub(super) fn on_ask(&mut self, el: &ActiveEventLoop, p: crate::prompt::Pending) {
+        if matches!(p.ask, crate::prompt::Ask::Input { .. } | crate::prompt::Ask::Output { .. }) {
+            self.boxes.ask_prompt(p);
+            self.open_boxes(el);
+            return;
+        }
         self.dialogs.up.ask(p, &self.settings);
         self.open_upload_windows(el);
     }
