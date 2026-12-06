@@ -322,7 +322,7 @@ impl VideoTrimmerWin {
                 let img = egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba());
                 match &mut self.texture {
                     Some(t) if t.resolution() == [b.width() as usize, b.height() as usize] => t.set(img, egui::TextureOptions::LINEAR),
-                    _ => self.texture = Some(ctx.load_texture("video-trimmer-frame", img, egui::TextureOptions::LINEAR)),
+                    _ => self.texture = Some(crate::gfx::load_texture(ctx, "video-trimmer-frame", img, egui::TextureOptions::LINEAR)),
                 }
             }
         }
@@ -332,7 +332,7 @@ impl VideoTrimmerWin {
                 self.loading = false;
                 // Filmstrip failures are not fatal; playback may support more than the reader.
                 if let Ok(list) = r {
-                    self.thumbs = list.iter().enumerate().map(|(i, (t, b))| (*t, ctx.load_texture(format!("video-trim-thumb-{i}"), egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba()), egui::TextureOptions::LINEAR))).collect();
+                    self.thumbs = list.iter().enumerate().map(|(i, (t, b))| (*t, crate::gfx::load_texture(ctx, format!("video-trim-thumb-{i}"), egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba()), egui::TextureOptions::LINEAR))).collect();
                 }
                 if !self.exporting() {
                     self.status.clear();

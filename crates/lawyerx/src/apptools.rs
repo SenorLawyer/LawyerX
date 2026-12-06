@@ -53,7 +53,7 @@ impl App {
         }
         let surface = self.painters.get(device)?.create_surface(hwnd_of(&window), size.0.max(1) as u32, size.1.max(1) as u32).map_err(|e| log::error!("could not create the {title} surface: {e}")).ok()?;
         let id = window.id();
-        let (egui, input) = self.new_egui(&window, id);
+        let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_UI);
         self.wins.insert(id, Win { window, kind, egui, input, surface, device, repaint_at: None, last_present: Instant::now(), frame_tex: None, monitor: Some(m.clone()) });
         Some(id)
     }

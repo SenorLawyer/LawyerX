@@ -1296,7 +1296,8 @@ impl App {
         }
     }
 
-    fn new_egui(&self, window: &Window, id: WindowId) -> (egui::Context, egui_winit::State) {
+    /// A window's interface context. `atlas` is the side of its glyph atlas (gfx::ATLAS_UI).
+    fn new_egui(&self, window: &Window, id: WindowId, atlas: usize) -> (egui::Context, egui_winit::State) {
         let ctx = egui::Context::default();
         if let Some(f) = &self.fonts {
             theme::install(&ctx, f, self.dark);
@@ -1305,7 +1306,7 @@ impl App {
         ctx.set_request_repaint_callback(move |info| {
             let _ = proxy.send_event(UserEvent::Repaint(id, info.delay));
         });
-        let state = egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, window, Some(window.scale_factor() as f32), None, Some(16384));
+        let state = egui_winit::State::new(ctx.clone(), egui::ViewportId::ROOT, window, Some(window.scale_factor() as f32), None, Some(atlas));
         (ctx, state)
     }
 
@@ -1367,15 +1368,14 @@ impl App {
             }
         };
         let id = window.id();
-        let (egui, input) = self.new_egui(&window, id);
-        // Draw one frame now (without presenting it) so fonts, glyphs, shaders and GPU
-        // buffers are all warm before the first hotkey.
+        let (egui, mut input) = self.new_egui(&window, id, crate::gfx::ATLAS_OVERLAY);
+        // Draw one opening frame now (without presenting it) so fonts, glyphs, icons, shaders
+        // and GPU buffers are all warm before the first hotkey. It uses the window's own input:
+        // glyphs are made per scale, and a default input (scale 1) left a 125% monitor's first
+        // real frame to make them all again (`overlay_first_frame`: 1.94 -> 0.26 ms).
         let mut surface = surface;
-        let mut warm = egui.run_ui(egui::RawInput::default(), |ui| {
-            // The overlay's labels: coordinates, sizes, colour values and the F1 hint.
-            let text = "X: Y: W: H: R: G: B: Hex: #0123456789ABCDEF -Press F1 to show hotkeys";
-            ui.painter().text(egui::pos2(0.0, 0.0), egui::Align2::LEFT_TOP, text, theme::info(12.0), egui::Color32::WHITE);
-        });
+        let raw = input.take_egui_input(&window);
+        let mut warm = egui.run_ui(raw, |ui| crate::overlay::warm_up(ui, m));
         let prims = egui.tessellate(warm.shapes, warm.pixels_per_point);
         if let Err(e) = self.painters[device].paint(&mut surface, [0.0, 0.0, 0.0, 1.0], warm.pixels_per_point, &prims, &mut warm.textures_delta) {
             log::warn!("overlay warm-up draw failed: {e}");
@@ -2009,7 +2009,7 @@ impl App {
                     break;
                 }
                 if let Some(win) = self.wins.get(&id) {
-                    win.window.set_visible(true);
+                    wins::show_overlay_window(hwnd_of(&win.window).0 as isize, true);
                     if i == cursor_monitor && !no_focus {
                         focus(&win.window);
                     }
@@ -2258,7 +2258,7 @@ impl App {
         // Hide after the clipboard is set: the image is ready by the time the desktop is back.
         for win in self.wins.values_mut() {
             if matches!(win.kind, WinKind::Overlay(_)) {
-                win.window.set_visible(false);
+                wins::show_overlay_window(hwnd_of(&win.window).0 as isize, false);
                 if let Some(tex) = win.frame_tex.take() {
                     win.surface.free_texture(tex.linear);
                     win.surface.free_texture(tex.nearest);
@@ -3912,7 +3912,7 @@ impl App {
                     }
                 };
                 let id = window.id();
-                let (egui, input) = self.new_egui(&window, id);
+                let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_UI);
                 self.wins.insert(id, Win { window, kind: WinKind::Toast, egui, input, surface, device, repaint_at: None, last_present: Instant::now(), frame_tex: None, monitor: Some(m.clone()) });
                 id
             }
@@ -4227,7 +4227,7 @@ impl App {
                 }
             };
             let id = window.id();
-            let (egui, input) = self.new_egui(&window, id);
+            let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_UI);
             self.wins.insert(id, Win { window, kind: WinKind::Ruler(i), egui, input, surface, device, repaint_at: None, last_present: Instant::now(), frame_tex: None, monitor: Some(m.clone()) });
             self.render(id);
             if let Some(w) = self.wins.get(&id) {
@@ -4339,7 +4339,7 @@ impl App {
         };
         let alpha = pin.alpha();
         let id = window.id();
-        let (egui, input) = self.new_egui(&window, id);
+        let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_UI);
         // Ctrl + / Ctrl - change the pin's opacity, not egui's zoom.
         egui.options_mut(|o| o.zoom_with_keyboard = false);
         let pid = self.next_pin;
@@ -4511,7 +4511,7 @@ impl App {
                     }
                 };
                 let id = window.id();
-                let (egui, input) = self.new_egui(&window, id);
+                let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_UI);
                 self.wins.insert(id, Win { window, kind: WinKind::Palette, egui, input, surface, device, repaint_at: None, last_present: Instant::now(), frame_tex: None, monitor: Some(m.clone()) });
                 id
             }
@@ -4694,7 +4694,7 @@ impl App {
             }
         };
         let id = window.id();
-        let (egui, input) = self.new_egui(&window, id);
+        let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_UI);
         self.wins.insert(id, Win { window, kind, egui, input, surface, device, repaint_at: None, last_present: Instant::now(), frame_tex: None, monitor: Some(m) });
         Some(id)
     }
@@ -5862,7 +5862,7 @@ impl App {
             }
         };
         let id = window.id();
-        let (egui, input) = self.new_egui(&window, id);
+        let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_EDITOR);
         let eid = self.next_editor;
         self.next_editor += 1;
         self.editors.insert(eid, editor);
@@ -6164,18 +6164,19 @@ Would you like to save the changes before closing the image editor?".into(),
     /// TaskHelpers.PlayNotificationSoundAsync for the current task's settings.
     pub(super) fn play_sound(&self, sound: Sound) {
         let v = self.capture_view();
-        let (on, wav, i): (bool, &'static [u8], usize) = match sound {
-            Sound::Capture => (v.sound_capture, include_bytes!("../res/sounds/CaptureSound.wav"), 0),
-            Sound::TaskCompleted => (v.sound_upload, include_bytes!("../res/sounds/TaskCompletedSound.wav"), 1),
-            Sound::ActionCompleted => (v.sound_action, include_bytes!("../res/sounds/ActionCompletedSound.wav"), 2),
-            Sound::Error => (v.sound_upload, include_bytes!("../res/sounds/ErrorSound.wav"), 3),
+        use crate::packed::Wav;
+        let (on, wav, i) = match sound {
+            Sound::Capture => (v.sound_capture, Wav::Capture, 0),
+            Sound::TaskCompleted => (v.sound_upload, Wav::TaskCompleted, 1),
+            Sound::ActionCompleted => (v.sound_action, Wav::ActionCompleted, 2),
+            Sound::Error => (v.sound_upload, Wav::Error, 3),
         };
         if !on || cfg!(test) || std::env::var_os("LAWYERX_TEST_NOSOUND").is_some() {
             return;
         }
         match &v.custom_sounds[i] {
             Some(p) => os::sound::play_file(p),
-            None => os::sound::play_wav(wav),
+            None => os::sound::play_wav(crate::packed::wav(wav)),
         }
     }
 
@@ -6985,7 +6986,7 @@ impl App {
         let hwnd = hwnd_of(&window);
         let Some(surface) = self.painters.get(device).and_then(|p| p.create_surface(hwnd, size.width, size.height).map_err(|e| log::error!("could not create the actions toolbar surface: {e}")).ok()) else { return };
         let id = window.id();
-        let (egui, input) = self.new_egui(&window, id);
+        let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_UI);
         self.wins.insert(id, Win { window, kind: WinKind::ActionsBar, egui, input, surface, device, repaint_at: None, last_present: Instant::now(), frame_tex: None, monitor: Some(m.clone()) });
         self.actions_bar = Some(id);
         // The first frame measures it; it is then sized, shown and activated.

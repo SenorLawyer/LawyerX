@@ -118,12 +118,6 @@ impl Default for MetaWin {
 }
 
 impl MetaWin {
-    /// The window for a file, read as it opens (TaskHelpers.OpenMetadataWindow(filePath)).
-    #[allow(dead_code)]
-    pub fn with_file(path: &str) -> Self {
-        Self { path: path.into(), ..Default::default() }
-    }
-
     fn exists(&self) -> bool {
         Path::new(&self.path).is_file()
     }

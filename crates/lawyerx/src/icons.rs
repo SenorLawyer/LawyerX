@@ -5,19 +5,51 @@
 use egui::{Color32, ColorImage, Context, Rect, TextureHandle, TextureOptions};
 use std::collections::HashMap;
 
+/// An icon pack as build.rs embeds it: SVG sources in raw-deflated blocks of about 32 KB
+/// (1.56 MB of SVG in 0.2 MB). Knowing whether an icon exists reads only the names; getting
+/// one inflates its block for that moment, and the rasterised result is what gets cached.
+pub struct Pack {
+    /// Sorted, for binary search.
+    names: &'static [&'static str],
+    /// For each name: its block, and its offset and length in that block once inflated.
+    items: &'static [(u16, u32, u32)],
+    /// Each block's start and end in `data`.
+    blocks: &'static [(u32, u32)],
+    data: &'static [u8],
+}
+
+impl Pack {
+    fn find(&self, name: &str) -> Option<usize> {
+        self.names.binary_search(&name).ok()
+    }
+
+    pub fn contains(&self, name: &str) -> bool {
+        self.find(name).is_some()
+    }
+
+    /// The icon's SVG source.
+    pub fn get(&self, name: &str) -> Option<Vec<u8>> {
+        let (block, off, len) = self.items[self.find(name)?];
+        let (a, b) = self.blocks[block as usize];
+        let raw = miniz_oxide::inflate::decompress_to_vec(&self.data[a as usize..b as usize]).ok()?;
+        raw.get(off as usize..(off + len) as usize).map(<[u8]>::to_vec)
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.names.len()
+    }
+}
+
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 
 #[derive(Clone, Default)]
 struct Cache(HashMap<(&'static str, u32), Option<TextureHandle>>);
 
-fn source(name: &str) -> Option<(&'static str, &'static [u8])> {
-    ICONS.binary_search_by(|(n, _)| (*n).cmp(name)).ok().map(|i| ICONS[i])
-}
-
 /// Rasterises an icon to straight RGBA at `px` x `px`.
 pub fn rasterize(name: &str, px: u32) -> Option<ColorImage> {
-    let (_, svg) = source(name)?;
-    let tree = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default()).ok()?;
+    let svg = ICONS.get(name)?;
+    let tree = resvg::usvg::Tree::from_data(&svg, &resvg::usvg::Options::default()).ok()?;
     let mut pixmap = resvg::tiny_skia::Pixmap::new(px, px)?;
     let size = tree.size();
     let scale = px as f32 / size.width().max(size.height());
@@ -33,7 +65,7 @@ pub fn texture(ctx: &Context, name: &'static str, size_pt: f32) -> Option<Textur
     if let Some(hit) = ctx.data(|d| d.get_temp::<Cache>(id).and_then(|c| c.0.get(&(name, px)).cloned())) {
         return hit;
     }
-    let tex = rasterize(name, px).map(|img| ctx.load_texture(format!("icon-{name}-{px}"), img, TextureOptions::LINEAR));
+    let tex = rasterize(name, px).map(|img| crate::gfx::load_texture(ctx, format!("icon-{name}-{px}"), img, TextureOptions::LINEAR));
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Cache>(id).0.insert((name, px), tex.clone());
     });
@@ -52,21 +84,23 @@ pub fn paint(painter: &egui::Painter, name: &'static str, rect: Rect, size_pt: f
     }
 }
 
-/// ShareX 22.5's Modern pack, by its key: "app.camera" (or just "camera" for the app.*
-/// icons). Drawn in `currentColor` in ShareX; here rasterised once in white and tinted.
-pub(crate) fn modern_source(key: &str) -> Option<&'static [u8]> {
-    let full;
-    let key = if key.contains('.') {
-        key
+/// The Modern pack's name for a key: "app.camera" (or just "camera" for the app.* icons).
+fn modern_name(key: &str) -> std::borrow::Cow<'_, str> {
+    if key.contains('.') {
+        key.into()
     } else {
-        full = format!("app.{key}");
-        &full
-    };
-    MODERN.binary_search_by(|(n, _)| (*n).cmp(key)).ok().map(|i| MODERN[i].1)
+        format!("app.{key}").into()
+    }
+}
+
+/// ShareX 22.5's Modern pack has this key. Drawn in `currentColor` in ShareX; here rasterised
+/// once in white and tinted.
+pub(crate) fn modern_has(key: &str) -> bool {
+    MODERN.contains(&modern_name(key))
 }
 
 fn rasterize_modern(key: &str, px: u32) -> Option<ColorImage> {
-    let svg = String::from_utf8_lossy(modern_source(key)?).replace("currentColor", "#ffffff");
+    let svg = String::from_utf8_lossy(&MODERN.get(&modern_name(key))?).replace("currentColor", "#ffffff");
     rasterize_svg(svg.as_bytes(), px)
 }
 
@@ -87,14 +121,10 @@ pub fn set_legacy(on: bool) -> bool {
     LEGACY_PACK.swap(on, std::sync::atomic::Ordering::Relaxed) != on
 }
 
-fn legacy_source(name: &str) -> Option<&'static [u8]> {
-    LEGACY.binary_search_by(|(n, _)| (*n).cmp(name)).ok().map(|i| LEGACY[i].1)
-}
-
 /// The Legacy icon for `key` (LegacyIcons.Find): none for the title bar buttons, which keep
 /// their Modern look; the "-white" version in the dark theme (LegacyIcon.Draw), or drawn in a
 /// near-white ink on a surface that is dark in both themes (the toast, the recorder bar).
-fn legacy_svg(key: &str, dark: bool, ink: Color32) -> Option<(String, &'static [u8])> {
+fn legacy_name(key: &str, dark: bool, ink: Color32) -> Option<String> {
     let name = if key.contains('.') { key.to_string() } else { format!("app.{key}") };
     // The title bar buttons are Modern in both packs; so are the check mark and the chevrons,
     // which LawyerX draws for check boxes, drop-downs, spinners and sub-menus where ShareX uses
@@ -105,16 +135,17 @@ fn legacy_svg(key: &str, dark: bool, ink: Color32) -> Option<(String, &'static [
     let [r, g, b, _] = ink.to_srgba_unmultiplied();
     let near_white = (0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32) / 255.0 > 0.85;
     if dark || near_white {
-        if let Some(svg) = legacy_source(&format!("{name}-white")) {
-            return Some((format!("{name}-white"), svg));
+        let white = format!("{name}-white");
+        if LEGACY.contains(&white) {
+            return Some(white);
         }
     }
-    legacy_source(&name).map(|svg| (name, svg))
+    LEGACY.contains(&name).then_some(name)
 }
 
 /// Paints a Modern icon if the pack has `key`; returns whether it did.
 pub fn modern_try(painter: &egui::Painter, key: &str, rect: Rect, size_pt: f32, color: Color32) -> bool {
-    if modern_source(key).is_none() {
+    if !modern_has(key) {
         return false;
     }
     modern(painter, key, rect, size_pt, color);
@@ -135,19 +166,22 @@ pub fn modern(painter: &egui::Painter, key: &str, rect: Rect, size_pt: f32, colo
 pub fn modern_in(painter: &egui::Painter, key: &str, rect: Rect, size_pt: f32, color: Color32, legacy: bool) {
     let ctx = painter.ctx();
     let px = (size_pt * ctx.pixels_per_point()).round().max(1.0) as u32;
-    if let Some((name, svg)) = legacy.then(|| legacy_svg(key, ctx.global_style().visuals.dark_mode, color)).flatten() {
+    if let Some(name) = legacy.then(|| legacy_name(key, ctx.global_style().visuals.dark_mode, color)).flatten() {
         // Full colour: drawn as it is, only faded with the colour's alpha. The few drawn in
-        // currentColor take the colour itself.
-        let current = svg.windows(12).any(|w| w == b"currentColor");
+        // currentColor take the colour itself, so they are cached per colour.
         let [r, g, b, a] = color.to_srgba_unmultiplied();
-        let cache_key = if current { format!("L{name}#{r:02x}{g:02x}{b:02x}") } else { format!("L{name}") };
         let id = egui::Id::NULL.with("lx-legacy-icon-cache");
-        let cached = ctx.data(|d| d.get_temp::<ModernCache>(id).and_then(|c| c.0.get(&(cache_key.clone(), px)).cloned()));
+        let tinted = format!("L{name}#{r:02x}{g:02x}{b:02x}");
+        let plain = format!("L{name}");
+        let cached = ctx.data(|d| d.get_temp::<ModernCache>(id).and_then(|c| c.0.get(&(plain.clone(), px)).or_else(|| c.0.get(&(tinted.clone(), px))).cloned()));
         let tex = match cached {
             Some(t) => t,
             None => {
-                let text = String::from_utf8_lossy(svg).replace("currentColor", &format!("#{r:02x}{g:02x}{b:02x}"));
-                let t = rasterize_svg(text.as_bytes(), px).map(|img| ctx.load_texture(format!("legacy-{cache_key}-{px}"), img, TextureOptions::LINEAR));
+                let svg = LEGACY.get(&name).unwrap_or_default();
+                let current = svg.windows(12).any(|w| w == b"currentColor");
+                let cache_key = if current { tinted } else { plain };
+                let text = String::from_utf8_lossy(&svg).replace("currentColor", &format!("#{r:02x}{g:02x}{b:02x}"));
+                let t = rasterize_svg(text.as_bytes(), px).map(|img| crate::gfx::load_texture(ctx, format!("legacy-{cache_key}-{px}"), img, TextureOptions::LINEAR));
                 ctx.data_mut(|d| {
                     d.get_temp_mut_or_default::<ModernCache>(id).0.insert((cache_key, px), t.clone());
                 });
@@ -167,7 +201,7 @@ pub fn modern_in(painter: &egui::Painter, key: &str, rect: Rect, size_pt: f32, c
     let tex = match cached {
         Some(t) => t,
         None => {
-            let t = rasterize_modern(key, px).map(|img| ctx.load_texture(format!("modern-{key}-{px}"), img, TextureOptions::LINEAR));
+            let t = rasterize_modern(key, px).map(|img| crate::gfx::load_texture(ctx, format!("modern-{key}-{px}"), img, TextureOptions::LINEAR));
             ctx.data_mut(|d| {
                 d.get_temp_mut_or_default::<ModernCache>(id).0.insert((key.to_string(), px), t.clone());
             });
@@ -184,17 +218,17 @@ pub fn modern_in(painter: &egui::Painter, key: &str, rect: Rect, size_pt: f32, c
 
 /// A saved icon key that this build has (toast buttons keep ShareX's icon names).
 pub fn modern_known(key: &str) -> bool {
-    modern_source(key).is_some()
+    modern_has(key)
 }
 
 #[cfg(test)]
 pub fn modern_exists(key: &str) -> bool {
-    modern_source(key).is_some()
+    modern_has(key)
 }
 
 #[cfg(test)]
 pub fn exists(name: &str) -> bool {
-    source(name).is_some()
+    ICONS.contains(name)
 }
 
 #[cfg(test)]
@@ -204,7 +238,7 @@ mod tests {
     #[test]
     fn icons_are_embedded_sorted_and_render() {
         assert!(ICONS.len() > 500);
-        assert!(ICONS.windows(2).all(|w| w[0].0 < w[1].0), "binary search needs sorted names");
+        assert!(ICONS.names.windows(2).all(|w| w[0] < w[1]), "binary search needs sorted names");
         for name in ["camera", "capture-region", "after-capture-tasks", "workflows", "settings", "history"] {
             let img = rasterize(name, 20).unwrap_or_else(|| panic!("{name} should render"));
             assert_eq!([img.width(), img.height()], [20, 20]);
@@ -216,14 +250,14 @@ mod tests {
     #[test]
     fn sharex_modern_icons_are_embedded_and_render_in_white() {
         assert_eq!(MODERN.len(), 604, "ShareX 22.5's Modern pack");
-        assert!(MODERN.windows(2).all(|w| w[0].0 < w[1].0), "binary search needs sorted names");
+        assert!(MODERN.names.windows(2).all(|w| w[0] < w[1]), "binary search needs sorted names");
         for key in ["camera", "app.keyboard", "caption-close", "circle-check", "wrench"] {
             let img = rasterize_modern(key, 24).unwrap_or_else(|| panic!("{key} should render"));
             let lit: Vec<_> = img.pixels().iter().filter(|p| p.a() > 200).collect();
             assert!(!lit.is_empty(), "{key} has visible pixels");
             assert!(lit.iter().all(|p| p.r() == p.a() && p.g() == p.a()), "{key} is drawn in white, to be tinted");
         }
-        assert!(modern_source("no-such-icon").is_none());
+        assert!(!modern_has("no-such-icon"));
     }
 
     /// Every Modern icon key written in the source next to `icons::modern(` must exist.

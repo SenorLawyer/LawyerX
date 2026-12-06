@@ -57,6 +57,7 @@ impl From<windows::core::Error> for OcrError {
 }
 
 /// BCP-47 tags of the OCR languages installed on this machine, e.g. ["en-US", "nl-NL"].
+#[cfg(test)]
 pub fn available_languages() -> Vec<String> {
     ensure_apartment();
     let Ok(list) = OcrEngine::AvailableRecognizerLanguages() else {

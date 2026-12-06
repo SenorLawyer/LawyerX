@@ -233,7 +233,7 @@ pub fn checker(p: &egui::Painter, sx: &Sx, r: Rect, radius: u8) {
 pub fn texture(ctx: &egui::Context, name: &str, bitmap: &lx_core::Bitmap, max: u32) -> egui::TextureHandle {
     let b = if bitmap.width() > max || bitmap.height() > max { bitmap.thumbnail(max, max) } else { bitmap.clone() };
     let img = egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba());
-    ctx.load_texture(name, img, egui::TextureOptions::LINEAR)
+    crate::gfx::load_texture(ctx, name, img, egui::TextureOptions::LINEAR)
 }
 
 /// An image fitted inside `r` keeping its shape (Stretch="Uniform"), never larger than `full`

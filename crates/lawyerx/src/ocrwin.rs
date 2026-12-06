@@ -339,9 +339,9 @@ impl OcrWin {
             // Enlarged pixels stay sharp; shrinking is smoothed.
             let sharp = scale > 1.0;
             if self.texture.as_ref().map(|t| t.0) != Some(sharp) {
-                let ci = tu::texture_image(ui.ctx(), &img);
+                let ci = tu::texture_image(&img);
                 let opts = if sharp { egui::TextureOptions::NEAREST } else { egui::TextureOptions::LINEAR };
-                self.texture = Some((sharp, ui.ctx().load_texture("ocr-image", ci, opts)));
+                self.texture = Some((sharp, crate::gfx::load_texture(ui.ctx(), "ocr-image", ci, opts)));
             }
             p.add(egui::epaint::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(90) }.as_shape(rect, CornerRadius::same(6)));
             if let Some((_, t)) = &self.texture {

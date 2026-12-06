@@ -176,7 +176,7 @@ impl MonitorTestWin {
                         }));
                     }
                     let img = egui::ColorImage::new([w as usize, h as usize], px);
-                    self.texture = Some((key, ui.ctx().load_texture("monitor-test-pattern", img, egui::TextureOptions::NEAREST)));
+                    self.texture = Some((key, crate::gfx::load_texture(ui.ctx(), "monitor-test-pattern", img, egui::TextureOptions::NEAREST)));
                 }
                 if let Some((_, t)) = &self.texture {
                     p.image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);

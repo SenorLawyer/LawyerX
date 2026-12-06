@@ -539,6 +539,9 @@ impl Settings {
 
     /// Reads settings JSON, older layouts included.
     pub fn parse(text: &str) -> serde_json::Result<Self> {
+        // Notepad and Windows PowerShell 5.1 (`Set-Content -Encoding utf8`) write a byte order
+        // mark, which serde_json rejects; without this, an edited file reset every setting.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let mut v: serde_json::Value = serde_json::from_str(text)?;
         migrate(&mut v);
         match serde_json::from_value(v.clone()) {
@@ -718,6 +721,13 @@ mod tests {
         assert_eq!(s.app().theme, ThemePref::Dark, "the old theme field moved into the application settings");
         assert_eq!(s.workflows, default_hotkeys(), "a file without a hotkey list gets ShareX's defaults");
         assert!(s.task().copy_image && s.task().save, "and ShareX's default task settings");
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_not_an_error() {
+        let s = Settings::parse("\u{feff}{ \"welcomed\": true, \"theme\": \"dark\" }").unwrap();
+        assert!(s.welcomed);
+        assert_eq!(s.app().theme, ThemePref::Dark);
     }
 
     #[test]

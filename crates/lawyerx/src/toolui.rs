@@ -82,16 +82,6 @@ pub fn button(ui: &mut Ui, sx: &Sx, r: Rect, id: Id, icon: Option<&str>, text: &
     resp
 }
 
-/// A ShareX button LawyerX cannot do yet: greyed out, with the tooltip saying so. (Every tool
-/// window ported so far can do all its buttons; this stays for the ones to come.)
-#[allow(dead_code)]
-pub fn button_soon(ui: &mut Ui, sx: &Sx, r: Rect, id: Id, icon: Option<&str>, text: &str) {
-    button(ui, sx, r, id, icon, text, false).on_hover_text(NOT_YET);
-}
-
-#[allow(dead_code)]
-pub const NOT_YET: &str = "Not in LawyerX yet";
-
 /// Options of a text box.
 #[derive(Clone, Copy, Default)]
 pub struct BoxOpts<'a> {
@@ -259,8 +249,8 @@ impl Menus {
 
 /// A bitmap as a texture image, shrunk to the largest side the GPU takes (a long scrolling
 /// capture can be taller than that).
-pub fn texture_image(ctx: &egui::Context, b: &lx_core::Bitmap) -> egui::ColorImage {
-    let max = ctx.input(|i| i.max_texture_side).max(1) as u32;
+pub fn texture_image(b: &lx_core::Bitmap) -> egui::ColorImage {
+    let max = crate::gfx::MAX_TEXTURE_SIDE as u32;
     let fitted;
     let b = if b.width() > max || b.height() > max {
         fitted = b.thumbnail(max, max);

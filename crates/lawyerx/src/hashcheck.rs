@@ -75,8 +75,8 @@ fn hash_file(path: &Path, kind: HashKind, stop: &AtomicBool, progress: impl FnMu
 }
 
 impl HashWin {
-    /// The window for a file, checked as soon as it opens (TaskHelpers.OpenHashCheck(filePath)).
-    #[allow(dead_code)]
+    /// The window for a file, checked as soon as it opens.
+    #[cfg(test)]
     pub fn with_file(path: &str) -> Self {
         Self { first: path.to_string(), auto: true, ..Default::default() }
     }

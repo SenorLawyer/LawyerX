@@ -108,6 +108,7 @@ impl Rect {
 
     /// Moves the rectangle the minimum distance needed to sit inside `bounds`.
     /// If it is larger than `bounds` it is aligned to the top-left corner.
+    #[cfg(test)]
     pub fn clamp_inside(&self, bounds: &Rect) -> Rect {
         let mut r = *self;
         if r.right() > bounds.right() {

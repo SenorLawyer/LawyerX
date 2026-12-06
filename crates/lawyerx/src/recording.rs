@@ -295,7 +295,7 @@ impl App {
         os::wins::prepare_overlay_window(hwnd.0 as isize);
         let surface = self.painters.get(device)?.create_surface(hwnd, size.width, size.height).map_err(|e| log::error!("could not create a recording surface: {e}")).ok()?;
         let id = window.id();
-        let (egui, input) = self.new_egui(&window, id);
+        let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_UI);
         self.wins.insert(id, Win { window, kind, egui, input, surface, device, repaint_at: None, last_present: Instant::now(), frame_tex: None, monitor: Some(monitor.clone()) });
         self.render(id);
         if let Some(w) = self.wins.get(&id) {
@@ -827,7 +827,7 @@ impl App {
         wins::make_tool_window(hwnd.0 as isize, std::env::var_os("LAWYERX_TEST_CAPTURABLE").is_none());
         let Some(surface) = self.painters.get(device).and_then(|p| p.create_surface(hwnd, size.width, size.height).map_err(|e| log::error!("could not create the recorder bar surface: {e}")).ok()) else { return };
         let id = window.id();
-        let (egui, input) = self.new_egui(&window, id);
+        let (egui, input) = self.new_egui(&window, id, crate::gfx::ATLAS_UI);
         self.wins.insert(id, Win { window, kind: WinKind::RecSetup, egui, input, surface, device, repaint_at: None, last_present: Instant::now(), frame_tex: None, monitor: Some(monitor.clone()) });
         let frame = self.create_record_frame(el, area, monitor, device);
         for (fid, _) in &frame {

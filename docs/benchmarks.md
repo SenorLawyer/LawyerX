@@ -256,6 +256,97 @@ cores. The editor's Rotate uses the same code.
 | Display enumeration (cached) | 0.00 ms |
 | Listing windows for click-to-snap | 0.51 ms |
 
+`first_frame` leaves out captures that fell back to GDI, so it never shows a wait for the deadline.
+`all_monitors_first_frame` counts them and times every monitor the way the hotkey path does
+(`cargo test -p lx-platform --release all_monitors_first_frame -- --ignored --nocapture`). On a second
+machine (Ryzen 7 9800X3D, RTX 5070, a 2560x1440 300 Hz monitor and a 1080x1920 portrait one,
+2026-12-05, in use): first monitor 7.4 ms, both 9.8 ms median, no fallbacks; the 1x1 colour read of a
+not-yet-staged frame 0.59 ms. A sleeping display composes nothing, so duplication has no frame at
+all and every capture waits out the 120 ms deadline and uses GDI; benchmarks must keep the display on.
+
+### Showing the overlay windows (2026-12-05)
+
+Measured on the second machine above, in use, release build, `LAWYERX_TEST_NOFOCUS`; in-app log,
+`lawyerx region` then `cancel`, two alternating rounds of 20 per build.
+
+Where the time went, per monitor: winit's `set_visible(true)` took 5-12 ms per overlay window, and the
+next monitor's frame was not even polled until it returned. It activates every show after a window's
+first (so the overlay windows took the focus from each other in turn), and every show and hide also
+rewrites the window styles and sends a frame recalculation. Overlay windows are now shown with one
+`SetWindowPos` (no activation, no redraw or erase; the cursor's monitor still takes the focus) and
+hidden with `ShowWindow` (which hands the focus back, as before): about 2 ms per show.
+
+The warm-up frame drawn when the overlay windows are made used egui's default input (scale 1) and one
+line of text in a font the overlay does not use, so the first capture after start made every glyph
+and icon again on each monitor. It now draws a real opening frame (`overlay::warm_up`) with the
+window's own input. `cargo test -p lawyerx --release overlay_first_frame -- --ignored --nocapture`
+(2560x1440 at 125%): first overlay frame 1.94 ms -> 0.26 ms (next frames 0.24-0.50 ms either way).
+
+| In-app, median (p95) | Before | After |
+|---|---|---|
+| Command to overlay on the first monitor | 12.8 / 13.3 ms (16.6 / 33.9) | 9.4 / 9.8 ms (12.5 / 12.8) |
+| Command to overlay on both monitors | 20.3 / 18.3 ms (28.7 / 39.0) | 12.4 / 12.8 ms (15.9 / 15.6) |
+| Overlay teardown | 11.7 / 10.7 ms (17.3 / 24.7) | 6.9 / 7.6 ms (11.3 / 13.0) |
+| First overlay after start-up, first / both monitors (8 starts each) | 20.9 / 29.7 ms (max 39.8 / 59.0) | 15.7 / 21.3 ms (max 24.3 / 30.4) |
+
+Timed from outside (`latency overlay --exe ... --arg region`, which includes starting the
+`lawyerx region` process): both monitors 39.3 / 42.8 ms median before, 36.9 / 40.1 ms after; the
+p95 was 2,010 / 529 ms before (one or two runs per 20 took half a second or more) and 48.1 / 47.3 ms
+after. Not yet measured on the reference machine's three monitors.
+
+Tried and dropped: a third swap-chain buffer and the tearing flag for the overlay. On the RTX 5070
+`Present` never blocked either way (0.09 ms). On an RTX 2060 SUPER at 60 Hz each overlay frame after
+the first blocked in `Present` for 11-17 ms; that remains to be fixed and checked there.
+
+### Size and memory (2026-12-05)
+
+Same machine, two monitors (125%), RTX 5070. Nothing drawn differently and nothing slower: the
+fonts, icons, sounds and code paths are the same; only how they are stored or sized changed.
+
+| On disk | Before | After |
+|---|---|---|
+| `lawyerx.exe`, release profile | 21.96 MB | 19.1-19.5 MB (thin LTO's inlining moves a few hundred KB between builds) |
+| `lawyerx.exe` as packaged (`tools/package.ps1`, now the `dist` profile) | 21.96 MB | 17.40 MB |
+| `lx.exe` | 1.45 MB | 1.18 MB |
+| `lawyerx.exe` zipped (main's release build 22.44 MB, against the packaged one) | 9.24 MB | 8.12 MB |
+
+Where it came from:
+
+- ShareX's icon packs (1.56 MB of SVG) are deflated by build.rs in blocks of about 32 KB (0.22 MB);
+  finding an icon reads only the names, drawing one inflates its block once, and the rasterised
+  texture is what stays cached (`icons.rs`). -0.67 MB.
+- Web requests use Windows' own TLS (schannel) and certificate store instead of rustls, ring and
+  bundled roots, as ShareX does through .NET; rustls stays elsewhere. -1.24 MB. Checked against
+  GitHub with `cargo test -p lawyerx --release the_dev_build_downloads -- --ignored`.
+- The 256 px image of the program icon is a PNG instead of a 270 KB BMP (in both programs), the emoji
+  catalog is deflated (482 -> 36 KB), and ShareX's four sounds are packed losslessly (436 -> 170 KB;
+  `packed.rs`, its tests compare them byte for byte with the originals). -0.98 MB.
+- The package is built with the `dist` profile (the whole program optimised as one unit). -1.65 MB.
+
+Kept on purpose: egui's built-in fonts (0.8 MB; the interface's look must not depend on them being
+gone) and jpeg-encoder's colour-type variants (0.3 MB; calling it another way loses its AVX2 colour
+conversion).
+
+| Idle memory, `-silent` / main window open (median of 3, private) | main (5b66942) | With the overlay warm-up above | After |
+|---|---|---|---|
+| Idle | 57.8 / 71.7 MB | 71.6 / 87.7 MB | 59.6 / 65.5 MB |
+
+The overlay warm-up made the overlay windows' glyph atlases full width (below); against main, the
+warm overlay windows still cost 1.8 MB more for their faster first frame.
+
+`max_texture_side` (16384) also sets the width of each window's glyph atlas in egui, which grows
+by doubling its height. Every window's atlas was 16384 px wide, 2-16 MB each on the CPU (and again on
+the GPU) for a few hundred glyphs. Interface windows now use 2048 (2048 x 2048 holds thousands of
+glyphs at interface sizes; egui empties and refills a full atlas by itself), the overlay 4096 for
+annotation text, the editor its 16384 for text at any size and zoom. Images still go up to 16384
+(`gfx::MAX_TEXTURE_SIDE`). `cargo test -p lawyerx --release overlay_context_memory -- --ignored
+--nocapture`: one warm overlay window's context 5.2 MB -> 2.2 MB. The segment heap
+(`lawyerx.manifest`) saves another 0.6-2 MB, with no difference beyond noise in overlay latency
+(both monitors 11.7 / 12.8 ms before, 13.0 / 11.1 ms after), frame time or start-up.
+
+What is left at idle is mostly the graphics driver: creating the Direct3D device costs 49 MB
+private on this RTX 5070 (`memprobe`), and it is what lets the first capture start at once.
+
 ### Start-up (`bench/startup.ps1`, headless)
 
 `.\bench\startup.ps1 -Runs 10`: release build, temporary settings with every hotkey cleared, no
@@ -300,9 +391,9 @@ device and uses duplication.
 
 | Stage | Change |
 |---|---|
-| Direct3D device (driver) | +22-27 MB |
+| Direct3D device (driver) | +22-27 MB (+49 MB on an RTX 5070, 2026-12-05) |
 | Renderer | +2-3 MB |
-| Each window's interface context, text drawn | +0.4 to +8 MB (7 contexts: about 20 MB) |
+| Each window's interface context, text drawn | +0.4 to +8 MB (7 contexts: about 20 MB); about 2 MB since glyph atlases are 2048 wide (2026-12-05) |
 | A 2560x1440 GPU surface | +15 MB, given back on close (it was kept before the fix) |
 | Editor on a 2560x1440 capture | +29 MB, all 29 MB given back on close (none before) |
 

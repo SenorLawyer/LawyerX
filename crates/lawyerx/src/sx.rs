@@ -6,7 +6,6 @@ use egui::Color32;
 
 /// The colours of one ShareX theme ("ShareXDark" or "ShareXLight").
 // Every colour of the theme is listed, as ShareX defines them; windows not yet ported use the rest.
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 pub struct Sx {
     pub dark: bool,
@@ -33,7 +32,6 @@ pub struct Sx {
     pub control_border: Color32,
     pub control_disabled: Color32,
     pub separator: Color32,
-    pub overlay_soft: Color32,
     pub overlay_modal: Color32,
     /// The two squares of the transparency checkerboard.
     pub checker: (Color32, Color32),
@@ -86,7 +84,6 @@ impl Sx {
                 control_border: hex(0x1F1F1F),
                 control_disabled: hex(0x383838),
                 separator: hex(0x333333),
-                overlay_soft: Color32::from_black_alpha(0x30),
                 overlay_modal: Color32::from_black_alpha(0x80),
                 checker: (hex(0x272727), hex(0x2E2E2E)),
             }
@@ -115,7 +112,6 @@ impl Sx {
                 control_border: hex(0xDBDBDF),
                 control_disabled: hex(0xAEAEB2),
                 separator: hex(0xE3E3E3),
-                overlay_soft: Color32::from_black_alpha(0x30),
                 overlay_modal: Color32::from_black_alpha(0x80),
                 checker: (hex(0xFFFFFF), hex(0xEBEBEB)),
             }

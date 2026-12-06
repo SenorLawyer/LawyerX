@@ -190,7 +190,7 @@ impl VideoPlayerWin {
                 let img = egui::ColorImage::from_rgba_unmultiplied([b.width() as usize, b.height() as usize], &b.to_rgba());
                 match &mut self.texture {
                     Some(t) if t.resolution() == [b.width() as usize, b.height() as usize] => t.set(img, egui::TextureOptions::LINEAR),
-                    _ => self.texture = Some(ctx.load_texture("video-player-frame", img, egui::TextureOptions::LINEAR)),
+                    _ => self.texture = Some(crate::gfx::load_texture(ctx, "video-player-frame", img, egui::TextureOptions::LINEAR)),
                 }
             }
         }

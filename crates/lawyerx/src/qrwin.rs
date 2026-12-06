@@ -305,7 +305,7 @@ impl QrWin {
                 if let Some((n, m)) = lx_core::qr::zxing_matrix(&self.text, key.1, 1) {
                     let px: Vec<Color32> = m.iter().map(|d| if *d { Color32::BLACK } else { Color32::WHITE }).collect();
                     let img = egui::ColorImage::new([n as usize, n as usize], px);
-                    self.preview = Some((key, ui.ctx().load_texture("qr-preview", img, egui::TextureOptions::NEAREST)));
+                    self.preview = Some((key, crate::gfx::load_texture(ui.ctx(), "qr-preview", img, egui::TextureOptions::NEAREST)));
                 }
             }
             p.rect_filled(area, CornerRadius::same(2), Color32::WHITE);

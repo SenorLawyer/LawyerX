@@ -120,7 +120,7 @@ fn premultiplied(base: Arc<Bitmap>) -> Arc<Bitmap> {
 pub(crate) fn emoji_catalog() -> &'static (Vec<lx_core::emoji::Entry>, Vec<String>) {
     static CATALOG: std::sync::OnceLock<(Vec<lx_core::emoji::Entry>, Vec<String>)> = std::sync::OnceLock::new();
     CATALOG.get_or_init(|| {
-        let c = lx_core::emoji::parse_catalog(include_str!("../res/emoji-catalog.json"));
+        let c = lx_core::emoji::parse_catalog(&crate::packed::emoji_catalog());
         let g = lx_core::emoji::groups(&c);
         (c, g)
     })

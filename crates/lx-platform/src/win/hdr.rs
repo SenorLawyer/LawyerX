@@ -219,6 +219,7 @@ impl ToneMap {
 
 /// The tone curve on the CPU, for one linear scRGB pixel already divided by SDR white;
 /// returns sRGB-encoded 0..=1. Same maths as the shader.
+#[cfg(test)]
 pub fn tone_map_pixel(rgb: [f32; 3], relative_peak: f32) -> [f32; 3] {
     const KNEE: f32 = 0.75;
     let shoulder = |v: f32| {

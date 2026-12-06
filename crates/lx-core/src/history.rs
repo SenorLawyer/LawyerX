@@ -334,6 +334,7 @@ impl History {
         )
     }
 
+    #[cfg(test)]
     pub fn set_pinned(&self, id: i64, pinned: bool) -> Result<(), HistoryError> {
         self.update(
             id,

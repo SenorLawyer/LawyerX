@@ -543,7 +543,7 @@ mod tests {
         for &job in Job::ALL {
             assert!(!job.name().is_empty(), "{job:?}");
             if job != Job::None {
-                assert!(crate::icons::modern_source(job.icon()).is_some(), "{job:?} icon {} is not in the Modern pack", job.icon());
+                assert!(crate::icons::modern_has(job.icon()), "{job:?} icon {} is not in the Modern pack", job.icon());
             }
         }
     }

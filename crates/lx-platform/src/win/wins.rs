@@ -654,6 +654,30 @@ pub fn prepare_overlay_window(hwnd: isize) {
     }
 }
 
+/// Shows a capture overlay window with one `SetWindowPos`, without activating it, or hides it.
+///
+/// winit's `set_visible` activates every show after a window's first (so with several
+/// monitors the overlay windows took focus in turn, each time deactivating the app in front),
+/// and on every show and hide rewrites the window styles and sends a frame recalculation. That
+/// cost 5-12 ms per window on the hotkey path, and the next monitor waited for it. Overlay
+/// windows are shown and hidden only through here; winit's own visibility flag for them stays
+/// "hidden", which it only reads when its own `set_visible` is called.
+pub fn show_overlay_window(hwnd: isize, show: bool) {
+    let hwnd = HWND(hwnd as *mut _);
+    unsafe {
+        if show {
+            // The swap chain supplies every pixel and the compositor keeps what is underneath, so
+            // no painting, erasing or bit copying is asked for (measured: show 3-4 -> about 2 ms).
+            let quiet = SWP_NOREDRAW | SWP_DEFERERASE | SWP_NOSENDCHANGING | SWP_NOCOPYBITS;
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, quiet | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+        } else {
+            // ShowWindow, not SetWindowPos: hiding the focused overlay must hand the focus back
+            // to the window that had it, which only ShowWindow does.
+            let _ = ShowWindow(hwnd, SW_HIDE);
+        }
+    }
+}
+
 /// Makes a window a floating card: it never takes keyboard focus when clicked, stays
 /// out of Alt+Tab, and (optionally) is invisible to every screen-capture API, so it
 /// cannot end up in the user's next screenshot.
@@ -894,11 +918,6 @@ fn windows_build() -> u32 {
         return 0;
     }
     super::from_wide(&buf).parse().unwrap_or(0)
-}
-
-/// Opens the Windows settings page where the Print Screen key can be given back to apps.
-pub fn open_keyboard_settings() {
-    shell_open(std::path::Path::new("ms-settings:easeofaccess-keyboard"));
 }
 
 /// Brings a window to the front and gives it the keyboard, the legitimate way: it works

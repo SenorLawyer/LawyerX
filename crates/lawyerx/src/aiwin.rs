@@ -386,8 +386,8 @@ impl AiWin {
             let scale = (room.width() / w).min(room.height() / h);
             if scale > 0.0 && w > 0.0 && h > 0.0 {
                 if self.texture.is_none() {
-                    let ci = tu::texture_image(&ctx, &img);
-                    self.texture = Some(ctx.load_texture("analyze-image", ci, egui::TextureOptions::LINEAR));
+                    let ci = tu::texture_image(&img);
+                    self.texture = Some(crate::gfx::load_texture(&ctx, "analyze-image", ci, egui::TextureOptions::LINEAR));
                 }
                 let r = Rect::from_center_size(room.center(), vec2(w * scale, h * scale));
                 if let Some(t) = &self.texture {

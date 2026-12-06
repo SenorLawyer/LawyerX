@@ -155,6 +155,7 @@ impl Stitcher {
 
     /// The finished image, at most `max` rows: the top of the page, then the fixed bottom
     /// part (which a plain crop would cut off).
+    #[cfg(test)]
     pub fn finish_within(self, max: u32) -> Bitmap {
         let footer = self.footer.min(max);
         let full = self.finish();
