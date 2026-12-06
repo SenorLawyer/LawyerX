@@ -1,6 +1,7 @@
 //! Questions a worker thread waits on, as ShareX's upload windows are (spec section 0.5): the
 //! large file warning and Before upload before each upload, File exist when a save would
-//! replace a file, and Parser select for `{select:a|b}`.
+//! replace a file, Parser select for `{select:a|b}`, and the input and output boxes for
+//! `{inputbox}` and `{outputbox}`.
 //!
 //! The thread sends the question to the UI and blocks until it is answered. A question the UI
 //! drops (its window closed without a button) answers with ShareX's "closed" result. With no UI
@@ -58,6 +59,10 @@ pub enum Ask {
     FileExist(PathBuf),
     /// `{select:...}`: pick one of these.
     Select(Vec<String>),
+    /// `{inputbox:title|default}`: the text typed (CustomUploaderFunctionInputBox).
+    Input { title: String, text: String },
+    /// `{outputbox:title|text}`: shown until closed (CustomUploaderFunctionOutputBox).
+    Output { title: String, text: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +95,8 @@ impl Pending {
             Ask::Upload(_) => Answer::Upload(None),
             Ask::FileExist(p) => Answer::Path(Some(p.clone())),
             Ask::Select(t) => Answer::Text(t.first().cloned().unwrap_or_default()),
+            // InputBoxWindow.SubmittedText is null unless OK was pressed.
+            Ask::Input { .. } | Ask::Output { .. } => Answer::Text(String::new()),
         }
     }
 

@@ -411,6 +411,9 @@ impl UploadWins {
                     self.select = Some((w, p));
                     self.show_window(Win::Select);
                 }
+                // The app shows these in its common dialogs (App::on_ask); dropped, they answer
+                // as their window closing.
+                Ask::Input { .. } | Ask::Output { .. } => {}
             }
         }
     }
@@ -755,13 +758,22 @@ pub fn before_upload(seq: u64, name: &str, bytes: &Arc<Vec<u8>>, dest: Destinati
     }
 }
 
-/// How uploads are evaluated: local time for name tokens, `{select:}` asked in Parser select.
+/// How uploads are evaluated: local time for name tokens, `{select:}` asked in Parser select,
+/// `{inputbox}` and `{outputbox}` in the input and output boxes.
 pub fn upload_options() -> lx_core::upload::UploadOptions {
-    let chooser: lx_core::upload::Chooser = Arc::new(|options: &[String]| match crate::prompt::ask(Ask::Select(options.to_vec())) {
-        Some(Answer::Text(t)) => Some(t),
-        _ => None,
+    use lx_core::upload::Question;
+    let chooser: lx_core::upload::Chooser = Arc::new(|q: Question<'_>| {
+        let ask = match q {
+            Question::Select(options) => Ask::Select(options.to_vec()),
+            Question::Input { title, text } => Ask::Input { title: title.into(), text: text.into() },
+            Question::Output { title, text } => Ask::Output { title: title.into(), text: text.into() },
+        };
+        match crate::prompt::ask(ask) {
+            Some(Answer::Text(t)) => Some(t),
+            _ => None,
+        }
     });
-    lx_core::upload::UploadOptions { utc_offset_seconds: crate::clock::Local::now().offset_secs(), select: Some(chooser), ..Default::default() }
+    lx_core::upload::UploadOptions { utc_offset_seconds: crate::clock::Local::now().offset_secs(), ask: Some(chooser), ..Default::default() }
 }
 
 /// One upload's whole answer, for the Response and After upload windows (ShareX's

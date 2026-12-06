@@ -67,7 +67,7 @@ pub enum UserEvent {
     /// The pointer moved onto the tray icon; the menu is refreshed before it can open.
     TrayHover,
     /// A recording was finalised (or failed).
-    Recorded(Box<Capture>, Result<recording::Recorded, String>),
+    Recorded(Box<Capture>, Result<recording::Recorded, crate::ffrecord::Failure>),
     /// A worker thread waits for an answer (crate::prompt).
     Ask(Box<crate::prompt::Pending>),
     /// An update check or installation finished (or the hourly check is due).

@@ -2906,6 +2906,27 @@ fn shots_message_box() {
     }
 }
 
+/// ShareX's InputBox and OutputBox.
+#[test]
+#[ignore]
+fn shots_input_output_box() {
+    let (w, h) = crate::inputbox::SIZE;
+    let Some(mut rig) = Rig::new(w, h, true) else { return };
+    let mut b = crate::inputbox::InputBox::new("Subdomain", Some("images"), None, None);
+    for _ in 0..3 {
+        rig.frame(vec![], |ui, _| b.ui(ui, true));
+    }
+    rig.save("input-box.png");
+    let (w, h) = crate::outputbox::SIZE;
+    let Some(mut rig) = Rig::new(w, h, true) else { return };
+    let text = (1..=60).map(|i| format!("{i:>3}  {{\"status\": 200, \"url\": \"https://i.example.com/{i:04}.png\", \"delete\": \"https://example.com/d/{i:04}\"}}")).collect::<Vec<_>>().join("\n");
+    let mut b = crate::outputbox::OutputBox::new(text, "Response", false);
+    for _ in 0..3 {
+        rig.frame(vec![], |ui, _| b.ui(ui, true));
+    }
+    rig.save("output-box.png");
+}
+
 /// ShareX's ErrorWindow for an unexpected error (Continue, Quit) and for upload errors (OK).
 #[test]
 #[ignore]

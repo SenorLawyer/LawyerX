@@ -31,7 +31,35 @@ pub enum State {
     Paused,
     /// ffmpeg ended on its own: a fixed duration was reached.
     Ended,
+    /// ffmpeg stopped without writing the part: its output.
     Failed(String),
+}
+
+/// Why a recording failed.
+#[derive(Debug, PartialEq)]
+pub enum Failure {
+    /// Shown in a message box (ScreenRecordManager.cs:401).
+    Message(String),
+    /// ffmpeg's whole output. FFmpegCLIManager with ShowError shows it in an output box titled
+    /// "FFmpeg error", scrolled to the end (FFmpegCLIManager.cs:98-101).
+    FFmpeg(String),
+}
+
+impl Failure {
+    /// ffmpeg's output, or this message when it wrote nothing.
+    fn ffmpeg(output: String, otherwise: &str) -> Failure {
+        if output.trim().is_empty() {
+            Failure::Message(otherwise.into())
+        } else {
+            Failure::FFmpeg(output)
+        }
+    }
+}
+
+impl From<String> for Failure {
+    fn from(m: String) -> Failure {
+        Failure::Message(m)
+    }
 }
 
 impl FfRecorder {
@@ -102,7 +130,7 @@ impl FfRecorder {
         match run.finished() {
             None => State::Recording,
             Some(_) if path.exists() => State::Ended,
-            Some(_) => State::Failed(ffmpeg::last_line(&run.output()).unwrap_or_else(|| "FFmpeg stopped.".into())),
+            Some(_) => State::Failed(run.output()),
         }
     }
 
@@ -162,16 +190,16 @@ impl FfRecorder {
 
     /// Stops, joins the parts and (two-pass) encodes with the options into `final_dir`
     /// named `final_stem`. Returns the file and how long the recording is.
-    pub fn finish(mut self, final_path: impl Fn(&str) -> PathBuf) -> Result<(PathBuf, Duration), String> {
+    pub fn finish(mut self, final_path: impl Fn(&str) -> PathBuf) -> Result<(PathBuf, Duration), Failure> {
         // ffmpeg's own words when it stopped early (a device it could not open, a bad command).
         let failed = match self.state() {
-            State::Failed(why) => Some(why),
+            State::Failed(output) => Some(output),
             _ => None,
         };
         self.end_part();
         self.settle();
         let duration = self.before;
-        let Some(first) = self.parts.first().cloned() else { return Err(failed.unwrap_or_else(|| "FFmpeg did not write a recording.".into())) };
+        let Some(first) = self.parts.first().cloned() else { return Err(Failure::ffmpeg(failed.unwrap_or_default(), "FFmpeg did not write a recording.")) };
         let recorded = if self.parts.len() > 1 {
             let temp = first.with_file_name(format!("{}-temp.{}", first.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), self.recorded_ext()));
             let list = PathBuf::from(format!("{}.txt", temp.display()));
@@ -180,7 +208,7 @@ impl FfRecorder {
             let (ok, out) = ffmpeg::run_to_end(&self.exe, &format!("-f concat -safe 0 -i \"{}\" -c copy \"{}\"", list.display(), temp.display()), Duration::from_secs(600));
             let _ = std::fs::remove_file(&list);
             if !ok {
-                return Err(ffmpeg::last_line(&out).unwrap_or_else(|| "FFmpeg could not join the recording.".into()));
+                return Err(Failure::ffmpeg(out, "FFmpeg could not join the recording."));
             }
             for p in &self.parts {
                 let _ = std::fs::remove_file(p);
@@ -215,8 +243,11 @@ impl FfRecorder {
         if !output.eq(&recorded) {
             let _ = std::fs::remove_file(&recorded);
         }
-        if !ok || !output.exists() {
-            return Err(ffmpeg::last_line(&text).unwrap_or_else(|| "FFmpeg could not encode the recording.".into()));
+        if !ok {
+            return Err(Failure::ffmpeg(text, "FFmpeg could not encode the recording."));
+        }
+        if !output.exists() {
+            return Err(Failure::Message("FFmpeg could not encode the recording.".into()));
         }
         Ok((output, duration))
     }
@@ -298,7 +329,8 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         let e = r.finish(|ext| dir.join(format!("x.{ext}"))).unwrap_err();
-        assert!(!e.is_empty() && e != "FFmpeg did not write a recording.", "{e}");
+        let Failure::FFmpeg(out) = e else { panic!("{e:?}") };
+        assert!(out.contains("no_such_source"), "the whole output, for the FFmpeg error box: {out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

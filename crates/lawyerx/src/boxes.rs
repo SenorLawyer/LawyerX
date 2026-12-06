@@ -1,5 +1,5 @@
 //! The common dialogs that carry their own data and can be open more than once: MessageBox,
-//! ErrorWindow (and the image viewer, colour picker and print windows).
+//! InputBox, OutputBox, ErrorWindow (and the image viewer, colour picker and print windows).
 //! Each open one is a window keyed by a number; the app draws it, and when it is answered the
 //! answer goes back with what the asker wanted done with it (`Then`).
 //!
@@ -10,7 +10,9 @@ use crate::colorpicker::{ColorPicker, PickerOut, Rgba};
 use crate::editor::Gpu;
 use crate::errorwin::{ErrorAction, ErrorWin};
 use crate::imageviewer::ImageViewer;
+use crate::inputbox::InputBox;
 use crate::msgbox::{self, Buttons, Icon, MsgBox};
+use crate::outputbox::OutputBox;
 use crate::printwin::{PrintOut, PrintPreview, PrintSettings, PrintWin};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -19,6 +21,10 @@ use std::path::PathBuf;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     Message { text: String, caption: String, buttons: Buttons, icon: Icon },
+    /// InputBoxWindowIntegration.Show(title, inputText).
+    Input { title: String, text: String },
+    /// OutputBoxWindowIntegration.Show(text, title, scrollToEnd).
+    Output { title: String, text: String, scroll_to_end: bool },
     /// The image viewer on this file, stepping through its folder.
     ViewImage(PathBuf),
     /// The image viewer on this list, starting at the index.
@@ -36,6 +42,8 @@ impl Ask {
 #[allow(clippy::large_enum_variant)]
 pub enum Kind {
     Message(MsgBox),
+    Input(InputBox),
+    Output(OutputBox),
     Error(ErrorWin),
     Viewer(ImageViewer),
     Color(ColorPicker),
@@ -67,6 +75,9 @@ pub enum Then {
     /// TaskHelpers.ConfirmFileDelete: Yes moves this file to the Recycle Bin; the check box is
     /// "Don't remind me again".
     DeleteFile(PathBuf),
+    /// Answer the worker thread's question with this number (custom uploaders' `{inputbox}`
+    /// and `{outputbox}`, which wait for the window), kept in `Boxes::prompts`.
+    Prompt(u64),
     /// Write the picked colour to this settings field ("A, R, G, B").
     SetColor(ColorTarget, String),
     /// Application settings > Reset settings...: Yes resets them.
@@ -91,6 +102,8 @@ pub enum ColorTarget {
 pub enum Answer {
     /// A message box button, and whether its check box was ticked.
     Button(msgbox::Answer, bool),
+    /// An input box: the text after OK, `None` after Cancel.
+    Text(Option<String>),
     /// A colour picked for a setting (`None` after Cancel).
     Color(Option<crate::colorpicker::Rgba>),
     /// A window with nothing to answer was closed.
@@ -155,6 +168,8 @@ pub struct Boxes {
     pub picking: Option<(u64, Option<std::time::Instant>)>,
     /// A capture for the "Print image" after capture task, waiting for the overlay to go.
     pub pending_print: Option<std::sync::Arc<lx_core::Bitmap>>,
+    /// Worker-thread questions waiting on an input or output box, by `Then::Prompt` number.
+    pub prompts: HashMap<u64, crate::prompt::Pending>,
 }
 
 impl Boxes {
@@ -171,10 +186,38 @@ impl Boxes {
     pub fn ask(&mut self, ask: Ask, then: Then) -> Option<u64> {
         let kind = match ask {
             Ask::Message { text, caption, buttons, icon } => Kind::Message(MsgBox::new(text, caption, buttons, icon)),
+            Ask::Input { title, text } => Kind::Input(InputBox::new(title, Some(&text), None, None)),
+            Ask::Output { title, text, scroll_to_end } => Kind::Output(OutputBox::new(text, title, scroll_to_end)),
             Ask::ViewImage(p) => Kind::Viewer(ImageViewer::file(&p)?),
             Ask::ViewImages(list, at) => Kind::Viewer(ImageViewer::files(&list, at)?),
         };
         Some(self.show(kind, then))
+    }
+
+    /// A worker thread's `{inputbox}` or `{outputbox}`: its window, answered when it closes.
+    pub fn ask_prompt(&mut self, p: crate::prompt::Pending) {
+        let ask = match &p.ask {
+            crate::prompt::Ask::Input { title, text } => Ask::Input { title: title.clone(), text: text.clone() },
+            crate::prompt::Ask::Output { title, text } => Ask::Output { title: title.clone(), text: text.clone(), scroll_to_end: false },
+            // Not a box's question: dropping it answers as its window closing.
+            _ => return,
+        };
+        let key = self.next + 1;
+        if self.ask(ask, Then::Prompt(key)).is_some() {
+            self.prompts.insert(key, p);
+        }
+    }
+
+    /// The worker thread's answer: the input box's text (nothing after Cancel, as ShareX's
+    /// null), or nothing once the output box closes.
+    pub fn answer_prompt(&mut self, key: u64, answer: &Answer) {
+        if let Some(mut p) = self.prompts.remove(&key) {
+            let text = match answer {
+                Answer::Text(t) => t.clone().unwrap_or_default(),
+                _ => String::new(),
+            };
+            p.answer(crate::prompt::Answer::Text(text));
+        }
     }
 
     /// The window to make. A message box starts at its smallest height and is fitted to its text
@@ -187,6 +230,11 @@ impl Boxes {
                 let h = 90.0 + msgbox::FOOTER_H;
                 s(m.caption.clone(), (msgbox::WIDTH, h), (msgbox::WIDTH, h), None, false, false, false)
             }
+            Kind::Input(b) => {
+                let (w, h) = crate::inputbox::SIZE;
+                s(b.window_title(), (w, h), (crate::inputbox::MIN_W, h), Some((crate::inputbox::MAX_W, h)), true, true, false)
+            }
+            Kind::Output(b) => s(b.window_title(), crate::outputbox::SIZE, crate::outputbox::MIN, None, true, false, true),
             Kind::Error(_) => s("LawyerX - Error".into(), crate::errorwin::SIZE, crate::errorwin::MIN, None, true, true, true),
             Kind::Viewer(_) => Spec { fullscreen: true, ..s("LawyerX - Image viewer".into(), (1200.0, 760.0), (200.0, 200.0), None, false, true, true) },
             Kind::Color(c) => s("LawyerX - Color picker".into(), (790.0, c.height()), (760.0, c.height()), None, false, c.selecting, !c.selecting),
@@ -212,6 +260,13 @@ impl Boxes {
         let Some(e) = self.open.get_mut(&id) else { return };
         match &mut e.kind {
             Kind::Message(m) => m.ui(ui, dark),
+            Kind::Input(b) => b.ui(ui, dark),
+            Kind::Output(b) => {
+                b.ui(ui, dark);
+                if let Some(t) = b.copy.take() {
+                    self.out.push(Out::CopyText(t));
+                }
+            }
             Kind::Error(w) => {
                 w.ui(ui, dark);
                 for a in w.actions.drain(..) {
@@ -283,6 +338,8 @@ impl Boxes {
     pub fn finished(&self, id: u64) -> bool {
         self.open.get(&id).is_some_and(|e| match &e.kind {
             Kind::Message(m) => m.result.is_some(),
+            Kind::Input(b) => b.result.is_some(),
+            Kind::Output(b) => b.closed,
             Kind::Error(w) => w.closed,
             Kind::Viewer(v) => v.closed,
             Kind::Color(c) => c.closed,
@@ -316,8 +373,9 @@ impl Boxes {
                     None => Answer::Closed,
                 }
             }
+            Kind::Input(b) => Answer::Text(b.result.flatten()),
             Kind::Color(c) if c.selecting => Answer::Color(c.selected),
-            Kind::Error(_) | Kind::Viewer(_) | Kind::Color(_) | Kind::Print(_) | Kind::PrintPreview(_) => Answer::Closed,
+            Kind::Output(_) | Kind::Error(_) | Kind::Viewer(_) | Kind::Color(_) | Kind::Print(_) | Kind::PrintPreview(_) => Answer::Closed,
         };
         self.out.push(Out::Answered(e.then, answer));
     }
@@ -351,5 +409,54 @@ mod tests {
         assert!(b.close_requested(id2));
         b.closed(id2);
         assert_eq!(b.out, vec![Out::Answered(Then::Nothing, Answer::Button(msgbox::Answer::Ok, false))]);
+    }
+
+    #[test]
+    fn closing_an_input_box_gives_no_text() {
+        let mut b = Boxes::default();
+        let id = b.ask(Ask::Input { title: "Name".into(), text: "a".into() }, Then::Nothing).unwrap();
+        b.closed(id);
+        assert_eq!(b.out, vec![Out::Answered(Then::Nothing, Answer::Text(None))]);
+    }
+
+    #[test]
+    fn an_upload_waits_for_its_input_or_output_box() {
+        use crate::prompt::{Answer as A, Ask as Q, Pending};
+        let mut b = Boxes::default();
+        let (p, rx) = Pending::for_test(Q::Input { title: "Subdomain".into(), text: "i".into() });
+        b.ask_prompt(p);
+        let id = *b.to_open.last().unwrap();
+        assert!(matches!(&b.open[&id].kind, Kind::Input(_)));
+        if let Kind::Input(i) = &mut b.open.get_mut(&id).unwrap().kind {
+            i.result = Some(Some("typed".into()));
+        }
+        b.closed(id);
+        let Some(Out::Answered(then, answer)) = b.out.pop() else { panic!() };
+        b.answer_prompt(match then {
+            Then::Prompt(k) => k,
+            t => panic!("{t:?}"),
+        }, &answer);
+        assert_eq!(rx.try_recv().unwrap(), A::Text("typed".into()));
+
+        // Cancel, or the window closed: nothing, as ShareX's null.
+        let (p, rx) = Pending::for_test(Q::Input { title: "T".into(), text: "x".into() });
+        b.ask_prompt(p);
+        let id = *b.to_open.last().unwrap();
+        b.closed(id);
+        let Some(Out::Answered(Then::Prompt(k), answer)) = b.out.pop() else { panic!() };
+        b.answer_prompt(k, &answer);
+        assert_eq!(rx.try_recv().unwrap(), A::Text(String::new()));
+
+        // The output box answers once it is closed.
+        let (p, rx) = Pending::for_test(Q::Output { title: "Done".into(), text: "ok".into() });
+        b.ask_prompt(p);
+        let id = *b.to_open.last().unwrap();
+        assert!(matches!(&b.open[&id].kind, Kind::Output(o) if o.window_title() == "LawyerX - Done"));
+        assert!(rx.try_recv().is_err(), "waits for the window");
+        b.closed(id);
+        let Some(Out::Answered(Then::Prompt(k), answer)) = b.out.pop() else { panic!() };
+        b.answer_prompt(k, &answer);
+        assert_eq!(rx.try_recv().unwrap(), A::Text(String::new()));
+        assert!(b.prompts.is_empty());
     }
 }
