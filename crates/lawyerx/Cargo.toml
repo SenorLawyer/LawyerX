@@ -29,7 +29,7 @@ egui.workspace = true
 egui-winit = { version = "0.38", default-features = false, features = ["clipboard", "x11", "wayland"] }
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 raw-window-handle = "0.6"
-global-hotkey = "0.10"
+global-hotkey = "0.11"
 tray-icon = { version = "0.27", default-features = false }
 log.workspace = true
 dirs = "6"
